@@ -5,7 +5,7 @@ import com.github.mvysny.kaributools.tooltip
 import com.vaadin.flow.component.Key
 import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.theme.lumo.LumoUtility.BoxShadow
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import moe.styx.common.config.UnifiedConfig
 import moe.styx.common.data.User
 import moe.styx.common.data.toDevice

@@ -1,19 +1,23 @@
 package moe.styx.web
 
 import com.github.mvysny.vaadinboot.VaadinBoot
+import com.vaadin.flow.component.dependency.StyleSheet
 import com.vaadin.flow.component.page.AppShellConfigurator
+import com.vaadin.flow.component.page.ColorScheme
 import com.vaadin.flow.component.page.Push
 import com.vaadin.flow.server.AppShellSettings
 import com.vaadin.flow.shared.communication.PushMode
 import com.vaadin.flow.shared.ui.Transport
-import com.vaadin.flow.theme.Theme
 import com.vaadin.flow.theme.lumo.Lumo
 import moe.styx.common.config.UnifiedConfig
 import moe.styx.common.http.getHttpClient
 import moe.styx.db.DBClient
 import pw.vodes.anilistkmp.AnilistApiClient
 
-@Theme("my-theme", variant = Lumo.DARK)
+@StyleSheet(Lumo.STYLESHEET)
+@StyleSheet(Lumo.UTILITY_STYLESHEET)
+@StyleSheet("styles.css")
+@ColorScheme(ColorScheme.Value.DARK)
 @Push(PushMode.AUTOMATIC, transport = Transport.WEBSOCKET_XHR)
 class AppShell : AppShellConfigurator {
     override fun configurePage(settings: AppShellSettings?) {

@@ -47,7 +47,7 @@ fun userListing(readonly: Boolean = false) = createComponent {
                 UserEditDialog(it.item.user, readonly).open()
             }
             addColumn(
-                LitRenderer.of<UserOnlineCombo?>("<a href=\"\${item.link}\" target =\"_blank\">\${item.name}</a>")
+                LitRenderer.of<UserOnlineCombo>("<a href=\"\${item.link}\" target =\"_blank\">\${item.name}</a>")
                     .withProperty("name", UserOnlineCombo::nameOnline)
                     .withProperty("link", UserOnlineCombo::discordURL)
             ).setHeader("Name").setFlexGrow(1).setSortable(true)

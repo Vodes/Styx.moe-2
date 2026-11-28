@@ -4,6 +4,7 @@ import com.github.mvysny.karibudsl.v10.*
 import com.github.mvysny.kaributools.setClassNames2
 import com.vaadin.flow.component.UI
 import com.vaadin.flow.component.button.Button
+import com.vaadin.flow.component.clipboard.Clipboard
 import com.vaadin.flow.component.html.AnchorTarget
 import com.vaadin.flow.component.orderedlayout.FlexComponent
 import com.vaadin.flow.component.orderedlayout.VerticalLayout
@@ -23,7 +24,6 @@ import moe.styx.web.components.linkButton
 import moe.styx.web.components.noAccess
 import moe.styx.web.components.user.*
 import moe.styx.web.layout.MainLayout
-import org.vaadin.addon.stefan.clipboard.ClientsideClipboard
 import org.vaadin.lineawesome.LineAwesomeIcon
 import java.security.SecureRandom
 import kotlin.time.DurationUnit
@@ -131,9 +131,7 @@ class UserView : KComposite() {
                         value = tempURL
                     }
                     button("Copy") {
-                        onClick {
-                            ClientsideClipboard.writeToClipboard(tempURL)
-                        }
+                        Clipboard.onClick(this).writeText(tempURL)
                     }
                 }
                 htmlSpan("This Link is only valid until the first time opened and only for 24 hours.<br>Make sure to not accidentally open it here if you want it elsewhere.")
