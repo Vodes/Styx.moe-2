@@ -19,3 +19,6 @@ vite.generated.ts
 vite.config.ts
 types.d.ts
 tsconfig.json
+
+Agents.md
+context/
