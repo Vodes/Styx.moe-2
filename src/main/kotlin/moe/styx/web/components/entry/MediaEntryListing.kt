@@ -7,6 +7,7 @@ import com.vaadin.flow.component.button.ButtonVariant
 import com.vaadin.flow.component.confirmdialog.ConfirmDialog
 import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.component.orderedlayout.FlexComponent
+import com.vaadin.flow.router.QueryParameters
 import com.vaadin.flow.theme.lumo.LumoUtility
 import moe.styx.common.data.Media
 import moe.styx.common.data.MediaEntry
@@ -40,7 +41,7 @@ fun entryListing(media: Media) = createComponent {
             }
             button("Add new") {
                 onClick {
-                    UI.getCurrent().navigate("/entry?media=${media.GUID}")
+                    UI.getCurrent().navigate("entry", QueryParameters.of("media", media.GUID))
                 }
             }
             if (!media.isSeries.toBoolean() && episodes.isNotEmpty()) {
@@ -81,7 +82,7 @@ fun entryListing(media: Media) = createComponent {
                     defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
                     iconButton(LineAwesomeIcon.PEN_SOLID.create()) {
                         onClick {
-                            UI.getCurrent().navigate("/entry/${entry.GUID}?media=${media.GUID}")
+                            UI.getCurrent().navigate("entry/${entry.GUID}", QueryParameters.of("media", media.GUID))
                         }
                     }
                     iconButton(LineAwesomeIcon.TRASH_SOLID.create()) {
