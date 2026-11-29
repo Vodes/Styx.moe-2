@@ -1,0 +1,692 @@
+package moe.styx.web.components.mux
+
+import com.github.mvysny.karibudsl.v10.*
+import com.github.mvysny.kaributools.Badge
+import com.github.mvysny.kaributools.BadgeVariant
+import com.vaadin.flow.component.AttachEvent
+import com.vaadin.flow.component.DetachEvent
+import com.vaadin.flow.component.button.Button
+import com.vaadin.flow.component.button.ButtonVariant
+import com.vaadin.flow.component.checkbox.Checkbox
+import com.vaadin.flow.component.dialog.Dialog
+import com.vaadin.flow.component.grid.Grid
+import com.vaadin.flow.component.grid.GridVariant
+import com.vaadin.flow.component.html.Span
+import com.vaadin.flow.component.orderedlayout.FlexComponent
+import com.vaadin.flow.component.orderedlayout.HorizontalLayout
+import com.vaadin.flow.component.orderedlayout.VerticalLayout
+import com.vaadin.flow.component.progressbar.ProgressBar
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup
+import com.vaadin.flow.component.textfield.IntegerField
+import com.vaadin.flow.component.textfield.TextArea
+import com.vaadin.flow.component.textfield.TextField
+import com.vaadin.flow.data.value.ValueChangeMode
+import com.vaadin.flow.theme.lumo.LumoUtility
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.styx.downloader.muxing.ManualMuxDryRunResult
+import moe.styx.downloader.muxing.ManualMuxMode
+import moe.styx.downloader.muxing.ManualMuxRequest
+import moe.styx.downloader.muxing.dryRunManualMux
+import moe.styx.downloader.utils.inspectMedia
+import moe.styx.web.topNotification
+import moe.styx.web.vaadin
+import org.vaadin.lineawesome.LineAwesomeIcon
+import java.io.File
+
+class ManualMuxOverview : KComposite() {
+    private var mode: ManualMuxMode = ManualMuxMode.BATCH
+    private var lastDryRunResult: ManualMuxDryRunResult? = null
+    private var previewFresh: Boolean = false
+    private var lastSuggestedOutDir: String? = null
+    private var lastRenderedStatus: MuxJobStatus? = null
+    private var lastRenderedEpisodes: List<EpisodeRunState>? = null
+    private var lastRenderedLogCount: Int = -1
+
+    private var viewScope: CoroutineScope? = null
+    private var activeDryRunJob: Job? = null
+
+    private lateinit var modeSelector: RadioButtonGroup<ManualMuxMode>
+    private lateinit var targetField: TextField
+    private lateinit var donorField: TextField
+    private lateinit var inspectTargetButton: Button
+    private lateinit var inspectDonorButton: Button
+    private lateinit var inPlaceCheckbox: Checkbox
+    private lateinit var outDirField: TextField
+    private lateinit var outDirBrowseButton: Button
+    private lateinit var outNameField: TextField
+    private lateinit var mkvTitleField: TextField
+    private lateinit var showNameField: TextField
+    private lateinit var episodePaddingField: IntegerField
+    private lateinit var overwriteCheckbox: Checkbox
+    private lateinit var singleOptionsRow: HorizontalLayout
+    private lateinit var episodeField: TextField
+    private lateinit var explicitOutputField: TextField
+    private lateinit var batchOptionsRow: HorizontalLayout
+    private lateinit var donorSeasonField: IntegerField
+    private lateinit var episodeOffsetField: IntegerField
+    private lateinit var skipUnmatchedCheckbox: Checkbox
+
+    private lateinit var optionsForm: MuxOptionsForm
+    private lateinit var previewButton: Button
+    private lateinit var startMuxButton: Button
+    private lateinit var cancelButton: Button
+    private lateinit var previewStatusBadge: Span
+    private lateinit var previewPanel: MuxPreviewPanel
+
+    private lateinit var executionSection: VerticalLayout
+    private lateinit var jobStatusBadge: Badge
+    private lateinit var jobProgressLabel: Span
+    private lateinit var jobProgressBar: ProgressBar
+    private lateinit var episodeProgressGrid: Grid<EpisodeRunState>
+    private lateinit var jobMetaLabel: Span
+    private lateinit var jobLogArea: TextArea
+
+    val root = ui {
+        verticalLayout {
+            setWidthFull()
+            maxWidth = "1400px"
+            addClassNames(LumoUtility.Gap.MEDIUM)
+
+            h2("Manual Muxing (muxtools-styx)")
+            span("Select two folders, two files, or a single folder/file to preview and run muxtools-styx operations directly on server files without modifying the Styx database.") {
+                addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL)
+            }
+
+            verticalLayout(false) {
+                setWidthFull()
+                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+
+                modeSelector = radioButtonGroup<ManualMuxMode>("Mode") {
+                    setItems(ManualMuxMode.BATCH, ManualMuxMode.SINGLE)
+                    setItemLabelGenerator {
+                        when (it) {
+                            ManualMuxMode.BATCH -> "Batch (Folders)"
+                            ManualMuxMode.SINGLE -> "Single (Files)"
+                        }
+                    }
+                    value = ManualMuxMode.BATCH
+                    addValueChangeListener {
+                        mode = it.value ?: ManualMuxMode.BATCH
+                        updateModeControls()
+                        markPreviewStale()
+                    }
+                }
+
+                horizontalLayout(false) {
+                    setWidthFull()
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                    targetField = textField("Target Folder") {
+                        setWidthFull()
+                        placeholder = "/var/Anime/Show"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener {
+                            suggestDefaultOutDir(it.value)
+                            markPreviewStale()
+                        }
+                    }
+                    iconButton(LineAwesomeIcon.FOLDER_OPEN_SOLID.create()) {
+                        setTooltipText("Browse server files/folders")
+                        onClick {
+                            val pickMode = if (mode == ManualMuxMode.BATCH) PathPickMode.DIRECTORIES_ONLY else PathPickMode.FILES_ONLY
+                            ServerPathBrowserDialog(pickMode, targetField.value) { file ->
+                                targetField.value = file.absolutePath
+                            }.open()
+                        }
+                    }
+                    inspectTargetButton = iconButton(LineAwesomeIcon.INFO_CIRCLE_SOLID.create()) {
+                        setTooltipText("Inspect target file tracks")
+                        isVisible = false
+                        onClick { openInspectDialog(targetField.value) }
+                    }
+                }
+
+                horizontalLayout(false) {
+                    setWidthFull()
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                    donorField = textField("Donor Folder (Optional)") {
+                        setWidthFull()
+                        placeholder = "Leave empty for single-source cleanup / restyle / tagging"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener {
+                            syncDonorAvailability()
+                            markPreviewStale()
+                        }
+                    }
+                    iconButton(LineAwesomeIcon.FOLDER_OPEN_SOLID.create()) {
+                        setTooltipText("Browse donor files/folders")
+                        onClick {
+                            val pickMode = if (mode == ManualMuxMode.BATCH) PathPickMode.DIRECTORIES_ONLY else PathPickMode.FILES_ONLY
+                            ServerPathBrowserDialog(pickMode, donorField.value.ifBlank { targetField.value }) { file ->
+                                donorField.value = file.absolutePath
+                            }.open()
+                        }
+                    }
+                    iconButton(LineAwesomeIcon.TIMES_SOLID.create()) {
+                        setTooltipText("Clear donor")
+                        onClick { donorField.clear() }
+                    }
+                    inspectDonorButton = iconButton(LineAwesomeIcon.INFO_CIRCLE_SOLID.create()) {
+                        setTooltipText("Inspect donor file tracks")
+                        isVisible = false
+                        onClick { openInspectDialog(donorField.value) }
+                    }
+                }
+            }
+
+            verticalLayout(false) {
+                setWidthFull()
+                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+
+                h4("Output & Matching")
+                horizontalLayout(false) {
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                    style.set("flex-wrap", "wrap")
+                    inPlaceCheckbox = checkBox("In-place metadata edit") {
+                        setTooltipText("Edit MKV tags/track names in place via mkvpropedit (requires no donor and only Fix tagging / Normalize track names)")
+                        addValueChangeListener {
+                            updateOutputControls()
+                            markPreviewStale()
+                        }
+                    }
+                    overwriteCheckbox = checkBox("Overwrite existing outputs") {
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                }
+
+                horizontalLayout(false) {
+                    setWidthFull()
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                    outDirField = textField("Output Directory") {
+                        setWidthFull()
+                        placeholder = "/var/Anime/Show/premux"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { event ->
+                            if (event.isFromClient) lastSuggestedOutDir = null
+                            markPreviewStale()
+                        }
+                    }
+                    outDirBrowseButton = iconButton(LineAwesomeIcon.FOLDER_OPEN_SOLID.create()) {
+                        setTooltipText("Browse output directory")
+                        onClick {
+                            ServerPathBrowserDialog(PathPickMode.DIRECTORIES_ONLY, outDirField.value.ifBlank { targetField.value }) { file ->
+                                lastSuggestedOutDir = null
+                                outDirField.value = file.absolutePath
+                            }.open()
+                        }
+                    }
+                }
+
+                horizontalLayout(false) {
+                    setWidthFull()
+                    style.set("flex-wrap", "wrap")
+                    outNameField = textField("Output Name Template") {
+                        width = "320px"
+                        value = $$"$show$ - $ep$ (premux)"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        setTooltipText($$"Supports muxtools tokens such as $show$, $ep$, $res$, $acodec$. $crc32$ is unsupported.")
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    mkvTitleField = textField("MKV Title Template") {
+                        width = "260px"
+                        value = $$"$show$ - $ep$"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    showNameField = textField("Show Name Override") {
+                        width = "240px"
+                        placeholder = "Auto-parsed from filename"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    episodePaddingField = integerField("Episode Padding") {
+                        width = "160px"
+                        min = 2
+                        value = 2
+                        isStepButtonsVisible = true
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                }
+
+                singleOptionsRow = horizontalLayout(false) {
+                    setWidthFull()
+                    isVisible = false
+                    style.set("flex-wrap", "wrap")
+                    episodeField = textField("Episode Override") {
+                        width = "180px"
+                        placeholder = "Auto-parsed"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    explicitOutputField = textField("Explicit Output File (-o, Optional)") {
+                        setWidthFull()
+                        placeholder = "Overrides Output Dir & Output Name Template when set"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                }
+
+                batchOptionsRow = horizontalLayout(false) {
+                    setWidthFull()
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                    style.set("flex-wrap", "wrap")
+                    donorSeasonField = integerField("Donor Season Override") {
+                        width = "200px"
+                        min = 0
+                        placeholder = "Auto"
+                        setTooltipText("Override season for all donor files when matching (0 allows specials)")
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    episodeOffsetField = integerField("Episode Offset") {
+                        width = "180px"
+                        value = 0
+                        isStepButtonsVisible = true
+                        setTooltipText("Offset applied to donor episode numbers when matching")
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                    skipUnmatchedCheckbox = checkBox("Skip unmatched targets") {
+                        setTooltipText("Skip unmatched or unparseable files in target folder instead of failing preflight")
+                        addValueChangeListener { markPreviewStale() }
+                    }
+                }
+            }
+
+            optionsForm = MuxOptionsForm {
+                markPreviewStale()
+            }
+            add(optionsForm)
+
+            horizontalLayout(false) {
+                setWidthFull()
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+
+                previewButton = button("Preview (Dry Run)") {
+                    addThemeVariants(ButtonVariant.LUMO_PRIMARY)
+                    onClick { runDryRun() }
+                }
+                startMuxButton = button("Start Mux") {
+                    addThemeVariants(ButtonVariant.LUMO_SUCCESS, ButtonVariant.LUMO_CONTRAST)
+                    onClick { startMuxExecution() }
+                }
+                cancelButton = button("Cancel") {
+                    addThemeVariants(ButtonVariant.LUMO_ERROR)
+                    isVisible = false
+                    onClick { cancelRunningOperation() }
+                }
+                previewStatusBadge = span("Preview not yet run") {
+                    addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY)
+                }
+            }
+
+            verticalLayout(false) {
+                setWidthFull()
+                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+                h3("Dry-Run Preview")
+                previewPanel = MuxPreviewPanel()
+                add(previewPanel)
+            }
+
+            executionSection = verticalLayout(false) {
+                setWidthFull()
+                isVisible = false
+                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+
+                horizontalLayout(false) {
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                    h3("Execution Progress")
+                    jobStatusBadge = Badge("Idle").apply { addThemeVariants(BadgeVariant.CONTRAST) }
+                    add(jobStatusBadge)
+                }
+                jobProgressLabel = span("") { addClassNames(LumoUtility.FontSize.SMALL) }
+                jobProgressBar = progressBar {
+                    setWidthFull()
+                    min = 0.0
+                    max = 1.0
+                    value = 0.0
+                }
+                episodeProgressGrid = grid<EpisodeRunState> {
+                    setWidthFull()
+                    isAllRowsVisible = true
+                    addThemeVariants(GridVariant.LUMO_COMPACT, GridVariant.LUMO_ROW_STRIPES)
+                    selectionMode = Grid.SelectionMode.NONE
+                    addColumn { it.episode }.setHeader("Episode").setAutoWidth(true).setFlexGrow(0)
+                    addColumn { it.status.name }.setHeader("Status").setAutoWidth(true).setFlexGrow(0)
+                    addColumn { it.output?.let { p -> File(p).name } ?: File(it.target).name }.setHeader("File").setFlexGrow(2)
+                    addColumn { it.error ?: "" }.setHeader("Note").setFlexGrow(1)
+                }
+                jobMetaLabel = span("") { addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY) }
+                jobLogArea = textArea("Live Logs") {
+                    setWidthFull()
+                    height = "260px"
+                    isReadOnly = true
+                    style.set("font-family", "monospace")
+                }
+            }
+        }
+    }
+
+    init {
+        updateModeControls()
+        syncDonorAvailability()
+        updateOutputControls()
+    }
+
+    override fun onAttach(attachEvent: AttachEvent) {
+        super.onAttach(attachEvent)
+        val scope = CoroutineScope(SupervisorJob() + vaadin(attachEvent.ui))
+        viewScope = scope
+        scope.launch {
+            MuxJobManager.state.filterNotNull().collect { renderJobSnapshot(it) }
+        }
+    }
+
+    override fun onDetach(detachEvent: DetachEvent) {
+        super.onDetach(detachEvent)
+        activeDryRunJob = null
+        viewScope?.cancel()
+        viewScope = null
+    }
+
+    fun buildRequest(): Result<ManualMuxRequest> {
+        val targetText = targetField.value?.trim().orEmpty()
+        if (targetText.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please select a target ${if (mode == ManualMuxMode.BATCH) "folder" else "file"}."))
+        }
+        val targetFile = File(targetText)
+        val donorText = donorField.value?.trim().orEmpty()
+        val donorFile = donorText.takeIf { it.isNotBlank() }?.let { File(it) }
+        val inPlace = inPlaceCheckbox.value == true
+        val padding = episodePaddingField.value ?: 2
+        if (padding < 2) {
+            return Result.failure(IllegalArgumentException("Episode padding must be at least 2."))
+        }
+        val donorSeason = if (mode == ManualMuxMode.BATCH && donorFile != null) donorSeasonField.value else null
+        if (donorSeason != null && donorSeason < 0) {
+            return Result.failure(IllegalArgumentException("Donor season override must be 0 or greater."))
+        }
+
+        val optionsState = optionsForm.current()
+        val outDir = if (inPlace) null else outDirField.value?.trim()?.takeIf { it.isNotBlank() }?.let { File(it) }
+        val outName = if (inPlace) null else outNameField.value?.trim()?.takeIf { it.isNotBlank() }
+        val explicitOut = if (mode == ManualMuxMode.SINGLE && !inPlace) {
+            explicitOutputField.value?.trim()?.takeIf { it.isNotBlank() }?.let { File(it) }
+        } else {
+            null
+        }
+        if (!inPlace && outDir == null && explicitOut == null) {
+            return Result.failure(IllegalArgumentException("Please select an output directory (or enable In-place metadata edit)."))
+        }
+
+        return Result.success(
+            ManualMuxRequest(
+                mode = mode,
+                targetPath = targetFile,
+                donorPath = donorFile,
+                outDir = outDir,
+                outName = outName,
+                outputFile = explicitOut,
+                mkvTitle = mkvTitleField.value?.trim()?.takeIf { it.isNotBlank() },
+                showName = showNameField.value?.trim()?.takeIf { it.isNotBlank() },
+                episode = if (mode == ManualMuxMode.SINGLE) episodeField.value?.trim()?.takeIf { it.isNotBlank() } else null,
+                episodePadding = padding,
+                inPlace = inPlace,
+                overwrite = overwriteCheckbox.value == true && !inPlace,
+                donorSeason = donorSeason,
+                episodeOffset = if (mode == ManualMuxMode.BATCH && donorFile != null) (episodeOffsetField.value ?: 0) else 0,
+                skipUnmatched = mode == ManualMuxMode.BATCH && skipUnmatchedCheckbox.value == true,
+                supplementalInfo = optionsState.supplementalInfo.trim().takeIf { it.isNotBlank() },
+                donorSupplementalInfo = if (donorFile != null) optionsState.donorSupplementalInfo.trim().takeIf { it.isNotBlank() } else null,
+                treatEnmAsEnglish = optionsState.treatEnmAsEnglish,
+                processing = optionsForm.effectiveProcessing(),
+            )
+        )
+    }
+
+    private fun updateModeControls() {
+        val isBatch = mode == ManualMuxMode.BATCH
+        targetField.label = if (isBatch) "Target Folder" else "Target File"
+        targetField.placeholder = if (isBatch) "/var/Anime/Show" else "/var/Anime/Show/Episode 01.mkv"
+        donorField.label = if (isBatch) "Donor Folder (Optional)" else "Donor File (Optional)"
+        inspectTargetButton.isVisible = !isBatch
+        inspectDonorButton.isVisible = !isBatch
+        batchOptionsRow.isVisible = isBatch
+        singleOptionsRow.isVisible = !isBatch
+    }
+
+    private fun syncDonorAvailability() {
+        val hasDonor = !donorField.value.isNullOrBlank()
+        optionsForm.setHasDonor(hasDonor)
+        donorSeasonField.isEnabled = hasDonor
+        episodeOffsetField.isEnabled = hasDonor
+        if (hasDonor && inPlaceCheckbox.value) {
+            inPlaceCheckbox.value = false
+        }
+        inPlaceCheckbox.isEnabled = !hasDonor
+        updateOutputControls()
+    }
+
+    private fun updateOutputControls() {
+        val inPlace = inPlaceCheckbox.value == true
+        outDirField.isEnabled = !inPlace
+        outDirBrowseButton.isEnabled = !inPlace
+        outNameField.isEnabled = !inPlace
+        explicitOutputField.isEnabled = !inPlace
+        overwriteCheckbox.isEnabled = !inPlace
+    }
+
+    private fun suggestDefaultOutDir(targetPath: String?) {
+        if (inPlaceCheckbox.value || targetPath.isNullOrBlank()) return
+        val currentOut = outDirField.value?.trim().orEmpty()
+        if (currentOut.isNotBlank() && currentOut != lastSuggestedOutDir) return
+        val file = File(targetPath.trim())
+        val baseDir = if (mode == ManualMuxMode.BATCH) file else file.parentFile
+        if (baseDir != null) {
+            val suggested = File(baseDir, "premux").absolutePath
+            lastSuggestedOutDir = suggested
+            outDirField.value = suggested
+        }
+    }
+
+    private fun markPreviewStale() {
+        if (lastDryRunResult != null) {
+            previewFresh = false
+            previewStatusBadge.text = "Inputs changed — re-run Preview to refresh"
+        }
+    }
+
+    private fun refreshActionButtons() {
+        val busy = (activeDryRunJob?.isActive == true) || MuxJobManager.isRunning()
+        previewButton.isEnabled = !busy
+        startMuxButton.isEnabled = !busy
+        cancelButton.isVisible = busy
+    }
+
+    private fun runDryRun() {
+        val request = buildRequest().getOrElse {
+            topNotification(it.message ?: "Invalid inputs")
+            return
+        }
+        val scope = viewScope ?: return
+        previewFresh = false
+        previewStatusBadge.text = "Running dry-run preview..."
+        previewPanel.showLoading()
+
+        activeDryRunJob = scope.launch {
+            try {
+                val result = dryRunManualMux(request)
+                lastDryRunResult = result
+                previewFresh = result is ManualMuxDryRunResult.SingleSuccess || result is ManualMuxDryRunResult.BatchSuccess
+                previewStatusBadge.text = when (result) {
+                    is ManualMuxDryRunResult.SingleSuccess -> "Preview up to date (1 file)"
+                    is ManualMuxDryRunResult.BatchSuccess -> "Preview up to date (${result.preflight.matches.size} match(es))"
+                    is ManualMuxDryRunResult.ValidationFailure -> "Preview found issues (${result.code})"
+                    is ManualMuxDryRunResult.Failure -> "Preview failed"
+                }
+                previewPanel.showResult(result)
+            } catch (_: CancellationException) {
+                previewStatusBadge.text = "Preview cancelled"
+                previewPanel.showIdle()
+            } finally {
+                activeDryRunJob = null
+                refreshActionButtons()
+            }
+        }
+        refreshActionButtons()
+    }
+
+    private fun startMuxExecution() {
+        val request = buildRequest().getOrElse {
+            topNotification(it.message ?: "Invalid inputs")
+            return
+        }
+        val plannedEpisodes = when (val preview = lastDryRunResult.takeIf { previewFresh }) {
+            is ManualMuxDryRunResult.BatchSuccess -> preview.preflight.plans.map { plan ->
+                EpisodeRunState(
+                    episode = plan.episode ?: File(plan.target).name,
+                    target = plan.target,
+                    output = plan.output,
+                    status = EpisodeRunStatus.PENDING,
+                )
+            }
+
+            is ManualMuxDryRunResult.SingleSuccess -> listOf(
+                EpisodeRunState(
+                    episode = preview.plan.episode ?: File(preview.plan.target).name,
+                    target = preview.plan.target,
+                    output = preview.plan.output,
+                    status = EpisodeRunStatus.PENDING,
+                )
+            )
+
+            else -> emptyList()
+        }
+
+        MuxJobManager.startJob(request, plannedEpisodes).onFailure {
+            topNotification(it.message ?: "Could not start mux job.")
+        }
+    }
+
+    private fun cancelRunningOperation() {
+        val dryRun = activeDryRunJob
+        if (dryRun != null && dryRun.isActive) {
+            dryRun.cancel()
+            topNotification("Cancelling dry run...")
+            return
+        }
+        if (MuxJobManager.cancelCurrentJob()) {
+            topNotification("Cancelling mux job...")
+        }
+    }
+
+    private fun renderJobSnapshot(snap: MuxJobSnapshot) {
+        executionSection.isVisible = true
+        if (lastRenderedStatus != snap.status) {
+            lastRenderedStatus = snap.status
+            jobStatusBadge.text = snap.status.name
+            jobStatusBadge.removeThemeVariants(
+                BadgeVariant.PRIMARY,
+                BadgeVariant.SUCCESS,
+                BadgeVariant.ERROR,
+                BadgeVariant.CONTRAST,
+            )
+            jobStatusBadge.addThemeVariants(
+                when (snap.status) {
+                    MuxJobStatus.RUNNING -> BadgeVariant.PRIMARY
+                    MuxJobStatus.COMPLETED -> BadgeVariant.SUCCESS
+                    MuxJobStatus.FAILED, MuxJobStatus.CANCELLED -> BadgeVariant.ERROR
+                }
+            )
+        }
+
+        val progressText = buildString {
+            append("${snap.targetLabel} — ${snap.completed}/${snap.total}")
+            if (!snap.currentEpisode.isNullOrBlank()) append(" (running ${snap.currentEpisode})")
+            if (!snap.errorMessage.isNullOrBlank()) append(" — ${snap.errorMessage}")
+        }
+        jobProgressLabel.text = progressText
+
+        if (snap.status == MuxJobStatus.RUNNING && snap.total <= 0) {
+            jobProgressBar.isIndeterminate = true
+        } else {
+            jobProgressBar.isIndeterminate = false
+            jobProgressBar.value = if (snap.total > 0) (snap.completed.toDouble() / snap.total).coerceIn(0.0, 1.0) else 0.0
+        }
+
+        if (lastRenderedEpisodes != snap.episodes) {
+            lastRenderedEpisodes = snap.episodes
+            episodeProgressGrid.isVisible = snap.episodes.isNotEmpty()
+            episodeProgressGrid.setItems(snap.episodes)
+        }
+
+        val metaParts = buildList {
+            if (snap.outputs.isNotEmpty()) add("Outputs: ${snap.outputs.size}")
+            if (snap.skipped.isNotEmpty()) add("Skipped: ${snap.skipped.size}")
+            if (!snap.logFile.isNullOrBlank()) add("Log: ${snap.logFile}")
+        }
+        jobMetaLabel.text = metaParts.joinToString(" | ")
+
+        if (lastRenderedLogCount != snap.logs.size || snap.status != MuxJobStatus.RUNNING) {
+            lastRenderedLogCount = snap.logs.size
+            jobLogArea.value = snap.logs.joinToString("\n")
+        }
+        refreshActionButtons()
+    }
+
+    private fun openInspectDialog(path: String?) {
+        if (path.isNullOrBlank()) {
+            topNotification("Select a file first.")
+            return
+        }
+        val file = File(path.trim())
+        if (!file.isFile) {
+            topNotification("File not found: ${file.absolutePath}")
+            return
+        }
+        val scope = viewScope ?: return
+        lateinit var body: VerticalLayout
+        val dialog = Dialog().apply {
+            setSizeFull()
+            maxWidth = "850px"
+            maxHeight = "650px"
+            body = verticalLayout {
+                setSizeFull()
+                h3("Inspect: ${file.name}")
+                horizontalLayout(false) {
+                    progressBar {
+                        isIndeterminate = true
+                        width = "180px"
+                    }
+                    span("Inspecting media tracks...")
+                }
+            }
+        }
+        dialog.open()
+        val inspectJob = scope.launch {
+            val inspection = withContext(Dispatchers.IO) { runCatching { file.inspectMedia() } }
+            if (!dialog.isOpened) return@launch
+            body.removeAll()
+            body.h3("Inspect: ${file.name}")
+            if (inspection.isFailure) {
+                body.span("Could not inspect file: ${inspection.exceptionOrNull()?.message}")
+            } else {
+                body.textArea {
+                    setSizeFull()
+                    isReadOnly = true
+                    style.set("font-family", "monospace")
+                    value = inspection.getOrThrow()
+                }
+            }
+        }
+        dialog.addDetachListener { inspectJob.cancel() }
+    }
+}

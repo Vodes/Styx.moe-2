@@ -1,6 +1,7 @@
 package moe.styx.web.views
 
 import com.github.mvysny.karibudsl.v10.*
+import com.github.mvysny.kaributools.navigateTo
 import com.github.mvysny.kaributools.setClassNames2
 import com.vaadin.flow.component.UI
 import com.vaadin.flow.router.*
@@ -17,6 +18,7 @@ import moe.styx.web.components.misc.showVotingListing
 import moe.styx.web.components.noAccess
 import moe.styx.web.components.user.userListing
 import moe.styx.web.layout.MainLayout
+import moe.styx.web.views.sub.MuxView
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 @Route("admin", layout = MainLayout::class)
@@ -89,11 +91,20 @@ class AdminView : KComposite(), HasUrlParameter<String> {
                     init(showVotingListing())
                 }
             panel("Misc Utils") {
-                button("Show unwatched shows") {
-                    onClick {
-                        topNotification("Please wait.")
-                        val ui = UI.getCurrent()
-                        generateUnwatched(ui)
+                horizontalLayout(false) {
+                    button("Show unwatched shows") {
+                        onClick {
+                            topNotification("Please wait.")
+                            val ui = UI.getCurrent()
+                            generateUnwatched(ui)
+                        }
+                    }
+                    if (perms >= 99) {
+                        button("Manual Muxing") {
+                            onClick {
+                                navigateTo(MuxView::class)
+                            }
+                        }
                     }
                 }
             }

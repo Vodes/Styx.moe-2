@@ -1,0 +1,463 @@
+package moe.styx.web.components.mux
+
+import com.github.mvysny.dynatest.DynaTest
+import com.github.mvysny.kaributesting.v10.MockVaadin
+import com.github.mvysny.kaributesting.v10._getFormattedRow
+import com.github.mvysny.kaributesting.v10._size
+import com.github.mvysny.kaributools.Badge
+import com.vaadin.flow.component.Component
+import com.vaadin.flow.component.checkbox.Checkbox
+import com.vaadin.flow.component.details.Details
+import com.vaadin.flow.component.grid.Grid
+import com.vaadin.flow.component.radiobutton.RadioButtonGroup
+import com.vaadin.flow.component.textfield.IntegerField
+import com.vaadin.flow.component.textfield.TextField
+import moe.styx.downloader.muxing.AttachmentPlanDto
+import moe.styx.downloader.muxing.BatchMatchDto
+import moe.styx.downloader.muxing.BatchPreflightDto
+import moe.styx.downloader.muxing.EpisodeKeyDto
+import moe.styx.downloader.muxing.ManualMuxDryRunResult
+import moe.styx.downloader.muxing.ManualMuxMode
+import moe.styx.downloader.muxing.MuxPlanDto
+import moe.styx.downloader.muxing.TrackPlanDto
+import java.io.File
+
+class ManualMuxOverviewTest : DynaTest({
+    beforeEach { MockVaadin.setup() }
+    afterEach { MockVaadin.tearDown() }
+
+    test("mode switching updates labels, visibility, and built requests") {
+        val overview = ManualMuxOverview()
+        val components = overview.allComponents()
+
+        val modeSelector = components.filterIsInstance<RadioButtonGroup<ManualMuxMode>>().single()
+        val textFields = components.filterIsInstance<TextField>()
+        val integerFields = components.filterIsInstance<IntegerField>()
+        val checkboxes = components.filterIsInstance<Checkbox>()
+
+        val targetField = textFields.single { it.label == "Target Folder" }
+        val donorField = textFields.single { it.label == "Donor Folder (Optional)" }
+        val donorSeasonField = integerFields.single { it.label == "Donor Season Override" }
+        val episodeOffsetField = integerFields.single { it.label == "Episode Offset" }
+        val skipUnmatchedCheckbox = checkboxes.single { it.label == "Skip unmatched targets" }
+        val episodeField = textFields.single { it.label == "Episode Override" }
+        val explicitOutputField = textFields.single { it.label == "Explicit Output File (-o, Optional)" }
+
+        // Initial BATCH state
+        check(modeSelector.value == ManualMuxMode.BATCH)
+        check(donorSeasonField.isEffectivelyVisible())
+        check(episodeOffsetField.isEffectivelyVisible())
+        check(skipUnmatchedCheckbox.isEffectivelyVisible())
+        check(!episodeField.isEffectivelyVisible())
+        check(!explicitOutputField.isEffectivelyVisible())
+
+        // Populate batch inputs and verify buildRequest()
+        targetField.value = "/media/Show/Target"
+        donorField.value = "/media/Show/Donor"
+        donorSeasonField.value = 2
+        episodeOffsetField.value = -12
+        skipUnmatchedCheckbox.value = true
+        episodeField.value = "99"
+        explicitOutputField.value = "/media/Show/ignored.mkv"
+
+        val batchReq = overview.buildRequest().getOrThrow()
+        check(batchReq.mode == ManualMuxMode.BATCH)
+        check(batchReq.targetPath == File("/media/Show/Target"))
+        check(batchReq.donorPath == File("/media/Show/Donor"))
+        check(batchReq.donorSeason == 2)
+        check(batchReq.episodeOffset == -12)
+        check(batchReq.skipUnmatched)
+        check(batchReq.episode == null)
+        check(batchReq.outputFile == null)
+
+        // Switch to SINGLE mode
+        modeSelector.value = ManualMuxMode.SINGLE
+        check(targetField.label == "Target File")
+        check(donorField.label == "Donor File (Optional)")
+        check(!donorSeasonField.isEffectivelyVisible())
+        check(!episodeOffsetField.isEffectivelyVisible())
+        check(!skipUnmatchedCheckbox.isEffectivelyVisible())
+        check(episodeField.isEffectivelyVisible())
+        check(explicitOutputField.isEffectivelyVisible())
+
+        targetField.value = "/media/Show/Episode 01.mkv"
+        donorField.value = ""
+        episodeField.value = "01"
+        explicitOutputField.value = "/media/Show/out/Episode 01.mkv"
+
+        val singleReq = overview.buildRequest().getOrThrow()
+        check(singleReq.mode == ManualMuxMode.SINGLE)
+        check(singleReq.targetPath == File("/media/Show/Episode 01.mkv"))
+        check(singleReq.donorPath == null)
+        check(singleReq.episode == "01")
+        check(singleReq.outputFile == File("/media/Show/out/Episode 01.mkv"))
+        check(singleReq.donorSeason == null)
+        check(singleReq.episodeOffset == 0)
+        check(!singleReq.skipUnmatched)
+    }
+
+    test("donor-only options are disabled and stripped without a donor while audio policies remain exclusive") {
+        val form = MuxOptionsForm {}
+        val components = form.allComponents()
+        val checkboxes = components.filterIsInstance<Checkbox>().associateBy { it.label }
+        val integerFields = components.filterIsInstance<IntegerField>().associateBy { it.label }
+        val textFields = components.filterIsInstance<TextField>().associateBy { it.label }
+
+        val donorCheckboxLabels = listOf(
+            "Keep Video",
+            "Keep all donor audio",
+            "Fill missing audio languages",
+            "Keep all donor subs",
+            "Keep missing-language subs",
+            "Keep non-english subs",
+        )
+        val audioSyncField = integerFields.getValue("Audio Sync (ms)")
+        val subSyncField = integerFields.getValue("Sub Sync (ms)")
+        val donorSupplementalField = textFields.getValue("Donor supplemental info")
+        val chooseBetterAudio = checkboxes.getValue("Choose better Audio")
+        val discardTargetSubs = checkboxes.getValue("Discard target subs")
+
+        // Without donor, donor-only controls start disabled while target transforms stay enabled
+        check(donorCheckboxLabels.all { !checkboxes.getValue(it).isEnabled })
+        check(!audioSyncField.isEnabled)
+        check(!subSyncField.isEnabled)
+        check(!donorSupplementalField.isEnabled)
+        check(chooseBetterAudio.isEnabled)
+        check(discardTargetSubs.isEnabled)
+
+        // Enable donor and verify mutual exclusion of audio policies
+        form.setHasDonor(true)
+        check(donorCheckboxLabels.all { checkboxes.getValue(it).isEnabled })
+        check(audioSyncField.isEnabled && subSyncField.isEnabled && donorSupplementalField.isEnabled)
+
+        val keepAllAudio = checkboxes.getValue("Keep all donor audio")
+        val fillMissingAudio = checkboxes.getValue("Fill missing audio languages")
+        keepAllAudio.value = true
+        check(keepAllAudio.value && !fillMissingAudio.value)
+        fillMissingAudio.value = true
+        check(!keepAllAudio.value && fillMissingAudio.value)
+        keepAllAudio.value = true
+        check(keepAllAudio.value && !fillMissingAudio.value)
+
+        // Toggle remaining donor-only options and target-side options
+        checkboxes.getValue("Keep Video").value = true
+        checkboxes.getValue("Keep all donor subs").value = true
+        checkboxes.getValue("Keep missing-language subs").value = true
+        checkboxes.getValue("Keep non-english subs").value = true
+        audioSyncField.value = 150
+        subSyncField.value = -50
+        chooseBetterAudio.value = true
+        discardTargetSubs.value = true
+
+        val withDonor = form.effectiveProcessing()
+        check(withDonor.keepVideoOfPrevious)
+        check(withDonor.keepAudioOfPrevious && !withDonor.fillAudioOfPrevious)
+        check(withDonor.keepSubsOfPrevious && withDonor.keepSubsMissingLanguages && withDonor.keepNonEnglish)
+        check(withDonor.manualAudioSync == 150L && withDonor.manualSubSync == -50L)
+        check(withDonor.keepBetterAudio && withDonor.removeNewSubs)
+
+        // Removing donor disables donor-only controls and strips donor-only flags from effectiveProcessing()
+        form.setHasDonor(false)
+        check(donorCheckboxLabels.all { !checkboxes.getValue(it).isEnabled })
+        check(!audioSyncField.isEnabled && !subSyncField.isEnabled && !donorSupplementalField.isEnabled)
+        check(chooseBetterAudio.isEnabled && discardTargetSubs.isEnabled)
+
+        val withoutDonor = form.effectiveProcessing()
+        check(!withoutDonor.keepVideoOfPrevious)
+        check(!withoutDonor.keepAudioOfPrevious)
+        check(!withoutDonor.fillAudioOfPrevious)
+        check(!withoutDonor.keepSubsOfPrevious)
+        check(!withoutDonor.keepSubsMissingLanguages)
+        check(!withoutDonor.keepNonEnglish)
+        check(withoutDonor.manualAudioSync == 0L)
+        check(withoutDonor.manualSubSync == 0L)
+        check(withoutDonor.keepBetterAudio)
+        check(withoutDonor.removeNewSubs)
+    }
+
+    test("in-place edit couples with output controls and donor availability") {
+        val overview = ManualMuxOverview()
+        val components = overview.allComponents()
+        val textFields = components.filterIsInstance<TextField>()
+        val checkboxes = components.filterIsInstance<Checkbox>().associateBy { it.label }
+
+        val targetField = textFields.single { it.label == "Target Folder" }
+        val donorField = textFields.single { it.label == "Donor Folder (Optional)" }
+        val outDirField = textFields.single { it.label == "Output Directory" }
+        val outNameField = textFields.single { it.label == "Output Name Template" }
+        val explicitOutputField = textFields.single { it.label == "Explicit Output File (-o, Optional)" }
+        val inPlaceCheckbox = checkboxes.getValue("In-place metadata edit")
+        val overwriteCheckbox = checkboxes.getValue("Overwrite existing outputs")
+
+        targetField.value = "/media/Show"
+        overwriteCheckbox.value = true
+
+        // Enabling in-place disables output controls and clears them from the built request
+        inPlaceCheckbox.value = true
+        check(!outDirField.isEnabled)
+        check(!outNameField.isEnabled)
+        check(!explicitOutputField.isEnabled)
+        check(!overwriteCheckbox.isEnabled)
+
+        val inPlaceReq = overview.buildRequest().getOrThrow()
+        check(inPlaceReq.inPlace)
+        check(inPlaceReq.outDir == null)
+        check(inPlaceReq.outName == null)
+        check(inPlaceReq.outputFile == null)
+        check(!inPlaceReq.overwrite)
+
+        // Setting a donor disables & unchecks in-place and re-enables output controls
+        donorField.value = "/media/Donor"
+        check(!inPlaceCheckbox.value)
+        check(!inPlaceCheckbox.isEnabled)
+        check(outDirField.isEnabled)
+        check(outNameField.isEnabled)
+        check(explicitOutputField.isEnabled)
+        check(overwriteCheckbox.isEnabled)
+
+        // Clearing donor re-enables in-place checkbox
+        donorField.value = ""
+        check(inPlaceCheckbox.isEnabled)
+    }
+
+    test("preview panel renders SingleSuccess with badges, track diffs, dropped tracks, attachments, and warnings") {
+        val panel = MuxPreviewPanel()
+        val plan = MuxPlanDto(
+            mode = "remux",
+            target = "/media/Show/ep01.mkv",
+            donor = "/media/Donor/ep01.mkv",
+            output = "/media/Show/premux/Show - 01.mkv",
+            willOverwrite = true,
+            mkvTitle = "Show - 01",
+            chapterSource = "target",
+            episode = "01",
+            tracks = listOf(
+                TrackPlanDto(
+                    source = "target",
+                    sourceFile = "/media/Show/ep01.mkv",
+                    kind = "audio",
+                    index = 1,
+                    mkvmergeId = 1,
+                    relativeIndex = 0,
+                    codec = "FLAC",
+                    channels = "2.0",
+                    originalLanguage = "jpn",
+                    finalLanguage = "ja",
+                    originalTitle = "Japanese",
+                    finalTitle = "Japanese 2.0",
+                    originalDefault = false,
+                    finalDefault = true,
+                    originalForced = false,
+                    finalForced = false,
+                    originalHearingImpaired = false,
+                    finalHearingImpaired = false,
+                    syncMs = 100,
+                ),
+                TrackPlanDto(
+                    source = "donor",
+                    sourceFile = "/media/Donor/ep01.mkv",
+                    kind = "subtitle",
+                    index = 2,
+                    mkvmergeId = 2,
+                    relativeIndex = 0,
+                    codec = "ASS",
+                    originalLanguage = "eng",
+                    finalLanguage = "en",
+                    originalTitle = null,
+                    finalTitle = "English (Signs)",
+                    originalDefault = true,
+                    finalDefault = false,
+                    originalForced = false,
+                    finalForced = true,
+                    originalHearingImpaired = false,
+                    finalHearingImpaired = true,
+                    willRestyle = true,
+                ),
+            ),
+            droppedTracks = listOf(
+                TrackPlanDto(
+                    source = "target",
+                    sourceFile = "/media/Show/ep01.mkv",
+                    kind = "subtitle",
+                    index = 3,
+                    mkvmergeId = 3,
+                    relativeIndex = 1,
+                    codec = "ASS",
+                    originalLanguage = "spa",
+                    finalLanguage = "es",
+                    originalTitle = "Spanish",
+                    finalTitle = "Spanish",
+                    originalDefault = false,
+                    finalDefault = false,
+                    originalForced = false,
+                    finalForced = false,
+                    originalHearingImpaired = false,
+                    finalHearingImpaired = false,
+                ),
+            ),
+            attachments = listOf(
+                AttachmentPlanDto("target", "/media/Show/ep01.mkv", keepContainerAttachments = true, containerAttachmentCount = 4),
+                AttachmentPlanDto("donor", "/media/Donor/ep01.mkv", keepContainerAttachments = false, containerAttachmentCount = 2),
+            ),
+            warnings = listOf("Font fallback used for Signs"),
+        )
+
+        panel.showResult(ManualMuxDryRunResult.SingleSuccess(plan))
+
+        val components = panel.allComponents()
+        val badges = components.filterIsInstance<Badge>().map { it.text }
+        check("Dry Run OK" in badges)
+        check("Remux" in badges)
+        check("Will Overwrite" in badges)
+        check("1 warning(s)" in badges)
+
+        val texts = components.map { it.element.text }
+        check(texts.any { it.contains("Attachments: target: 4 attachments (keep) | donor: 2 attachments (drop)") })
+        check(texts.any { it == "Warning: Font fallback used for Signs" })
+        check(texts.any { it == "Kept Tracks (2)" })
+
+        val grids = components.filterIsInstance<Grid<*>>()
+        check(grids.size == 2)
+        val keptGrid = grids[0]
+        check(keptGrid._size() == 2)
+
+        val audioRow = keptGrid._getFormattedRow(0)
+        check("jpn -> ja" in audioRow)
+        check("Japanese -> Japanese 2.0" in audioRow)
+        check("+D" in audioRow)
+        check("+100ms" in audioRow)
+
+        val subRow = keptGrid._getFormattedRow(1)
+        check("eng -> en" in subRow)
+        check("(none) -> English (Signs)" in subRow)
+        check("-D, +F, +HI" in subRow)
+        check("Yes" in subRow)
+
+        val droppedDetails = components.filterIsInstance<Details>().single { it.summaryText == "Dropped Tracks (1)" }
+        val droppedGrid = droppedDetails.allComponents().filterIsInstance<Grid<*>>().single()
+        check(droppedGrid._size() == 1)
+        check("Spanish" in droppedGrid._getFormattedRow(0))
+    }
+
+    test("preview panel renders BatchSuccess summary badges, plan grid, and auto-selects first match") {
+        val panel = MuxPreviewPanel()
+        val plan1 = samplePlan(episode = "01", target = "/media/Show/ep01.mkv", output = "/media/Show/premux/Show - 01.mkv")
+        val plan2 = samplePlan(episode = "02", target = "/media/Show/ep02.mkv", output = "/media/Show/premux/Show - 02.mkv", willOverwrite = true)
+        val preflight = BatchPreflightDto(
+            matches = listOf(
+                BatchMatchDto(EpisodeKeyDto(1, label = "01"), plan1.target, plan1.donor),
+                BatchMatchDto(EpisodeKeyDto(2, label = "02"), plan2.target, plan2.donor),
+            ),
+            skipped = listOf("/media/Show/NCOP.mkv"),
+            unusedDonors = listOf("/media/Donor/ep03.mkv"),
+            plans = listOf(plan1, plan2),
+        )
+
+        panel.showResult(ManualMuxDryRunResult.BatchSuccess(preflight))
+
+        val components = panel.allComponents()
+        val badges = components.filterIsInstance<Badge>().map { it.text }
+        check("Dry Run OK" in badges)
+        check("2 match(es)" in badges)
+        check("1 overwrite(s)" in badges)
+        check("1 skipped" in badges)
+        check("1 unused donor(s)" in badges)
+
+        @Suppress("UNCHECKED_CAST")
+        val batchGrid = components.filterIsInstance<Grid<*>>().first() as Grid<MuxPlanDto>
+        check(batchGrid._size() == 2)
+        check(batchGrid.selectedItems == setOf(plan1))
+
+        val texts = panel.allComponents().map { it.element.text }
+        check(texts.any { it == "Episode Plan: Show - 01.mkv" })
+
+        // Selecting the second match updates the rendered episode track plan
+        batchGrid.select(plan2)
+        val updatedTexts = panel.allComponents().map { it.element.text }
+        check(updatedTexts.any { it == "Episode Plan: Show - 02.mkv" })
+    }
+
+    test("preview panel renders ValidationFailure with diagnostics and available batch plans") {
+        val panel = MuxPreviewPanel()
+        val plan1 = samplePlan(episode = "01", target = "/media/Show/ep01.mkv", output = "/media/Show/premux/Show - 01.mkv")
+        val preflight = BatchPreflightDto(
+            matches = listOf(BatchMatchDto(EpisodeKeyDto(1, label = "01"), plan1.target, plan1.donor)),
+            unmatchedTargets = listOf("/media/Show/ep05.mkv"),
+            outputCollisions = listOf("/media/Show/premux/Show - 01.mkv"),
+            plans = listOf(plan1),
+        )
+
+        panel.showResult(
+            ManualMuxDryRunResult.ValidationFailure(
+                code = "OUTPUT_COLLISION",
+                message = "One or more outputs already exist.",
+                preflight = preflight,
+            )
+        )
+
+        val components = panel.allComponents()
+        val badges = components.filterIsInstance<Badge>().map { it.text }
+        check("OUTPUT_COLLISION" in badges)
+
+        val texts = components.map { it.element.text }
+        check(texts.any { it == "One or more outputs already exist." })
+
+        val detailsBySummary = components.filterIsInstance<Details>().associateBy { it.summaryText }
+        val collisions = detailsBySummary.getValue("Output Collisions (1)")
+        val unmatched = detailsBySummary.getValue("Unmatched Targets (1)")
+        check(collisions.isOpened)
+        check(unmatched.isOpened)
+        check(collisions.allComponents().any { it.element.text == "/media/Show/premux/Show - 01.mkv" })
+        check(unmatched.allComponents().any { it.element.text == "/media/Show/ep05.mkv" })
+
+        val batchGrid = components.filterIsInstance<Grid<*>>().first()
+        check(batchGrid._size() == 1)
+        check(texts.any { it == "Episode Plan: Show - 01.mkv" })
+    }
+})
+
+private fun samplePlan(
+    episode: String,
+    target: String,
+    output: String,
+    willOverwrite: Boolean = false,
+): MuxPlanDto = MuxPlanDto(
+    mode = "remux",
+    target = target,
+    donor = "/media/Donor/ep$episode.mkv",
+    output = output,
+    willOverwrite = willOverwrite,
+    chapterSource = "target",
+    episode = episode,
+    tracks = listOf(
+        TrackPlanDto(
+            source = "target",
+            sourceFile = target,
+            kind = "video",
+            index = 0,
+            mkvmergeId = 0,
+            relativeIndex = 0,
+            codec = "HEVC",
+            originalLanguage = "und",
+            finalLanguage = "und",
+            originalDefault = true,
+            finalDefault = true,
+            originalForced = false,
+            finalForced = false,
+            originalHearingImpaired = false,
+            finalHearingImpaired = false,
+        )
+    ),
+)
+
+private fun Component.allComponents(): List<Component> =
+    listOf(this) + children.toList().flatMap { it.allComponents() }
+
+private fun Component.isEffectivelyVisible(): Boolean {
+    var current: Component? = this
+    while (current != null) {
+        if (!current.isVisible) return false
+        current = current.parent.orElse(null)
+    }
+    return true
+}

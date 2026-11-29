@@ -18,7 +18,8 @@ fun checkUIThread() {
  */
 private data class VaadinDispatcher(val ui: UI) : CoroutineDispatcher() {
     override fun dispatch(context: CoroutineContext, block: Runnable) {
-        ui.access { block.run() }
+        if (!ui.isAttached) return
+        runCatching { ui.access { block.run() } }
     }
 }
 
@@ -32,13 +33,15 @@ private data class VaadinExceptionHandler(val ui: UI) : CoroutineExceptionHandle
         get() = CoroutineExceptionHandler
 
     override fun handleException(context: CoroutineContext, exception: Throwable) {
-        // send the exception to Vaadin
-        ui.access {
-            val errorHandler: ErrorHandler? = VaadinSession.getCurrent().errorHandler
-            if (errorHandler != null) {
-                errorHandler.error(ErrorEvent(exception))
-            } else {
-                throw exception
+        if (!ui.isAttached) return
+        runCatching {
+            ui.access {
+                val errorHandler: ErrorHandler? = VaadinSession.getCurrent().errorHandler
+                if (errorHandler != null) {
+                    errorHandler.error(ErrorEvent(exception))
+                } else {
+                    throw exception
+                }
             }
         }
     }

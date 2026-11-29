@@ -1,0 +1,274 @@
+package moe.styx.web.components.mux
+
+import com.github.mvysny.karibudsl.v10.*
+import com.vaadin.flow.component.checkbox.Checkbox
+import com.vaadin.flow.component.html.Span
+import com.vaadin.flow.component.orderedlayout.FlexComponent
+import com.vaadin.flow.component.textfield.IntegerField
+import com.vaadin.flow.component.textfield.TextField
+import com.vaadin.flow.data.value.ValueChangeMode
+import com.vaadin.flow.theme.lumo.LumoUtility
+import moe.styx.common.data.ProcessingOptions
+
+data class MuxOptionsState(
+    val processing: ProcessingOptions = ProcessingOptions(removeUnnecessary = false, fixTagging = false),
+    val treatEnmAsEnglish: Boolean = true,
+    val supplementalInfo: String = "",
+    val donorSupplementalInfo: String = "",
+)
+
+class MuxOptionsForm(
+    initial: MuxOptionsState = MuxOptionsState(),
+    private val onChange: (MuxOptionsState) -> Unit,
+) : KComposite() {
+    private var state: MuxOptionsState = if (initial.processing.keepAudioOfPrevious) {
+        initial.copy(processing = initial.processing.copy(fillAudioOfPrevious = false))
+    } else {
+        initial
+    }
+
+    private var hasDonor: Boolean = false
+    private lateinit var donorHint: Span
+    private lateinit var keepVideoField: Checkbox
+    private lateinit var keepAudioField: Checkbox
+    private lateinit var fillAudioField: Checkbox
+    private lateinit var keepSubsField: Checkbox
+    private lateinit var keepMissingSubsField: Checkbox
+    private lateinit var keepNonEnglishField: Checkbox
+    private lateinit var audioSyncField: IntegerField
+    private lateinit var subSyncField: IntegerField
+    private lateinit var donorSupplementalField: TextField
+
+    fun current(): MuxOptionsState = state
+
+    fun setHasDonor(enabled: Boolean) {
+        hasDonor = enabled
+        donorHint.text = if (enabled) {
+            "Donor selected — donor track and sync options are active."
+        } else {
+            "No donor selected — donor track and sync options are disabled."
+        }
+        val donorControls = listOf(
+            keepVideoField,
+            keepAudioField,
+            fillAudioField,
+            keepSubsField,
+            keepMissingSubsField,
+            keepNonEnglishField,
+            audioSyncField,
+            subSyncField,
+            donorSupplementalField,
+        )
+        donorControls.forEach { it.isEnabled = enabled }
+    }
+
+    private fun update(transform: (MuxOptionsState) -> MuxOptionsState) {
+        state = transform(state)
+        onChange(state)
+    }
+
+    private fun updateProcessing(transform: (ProcessingOptions) -> ProcessingOptions) {
+        update { it.copy(processing = transform(it.processing)) }
+    }
+
+    val root = ui {
+        val current = state
+        val options = current.processing
+
+        verticalLayout(false) {
+            setWidthFull()
+            addClassNames(LumoUtility.Gap.MEDIUM)
+
+            flexLayout {
+                setWidthFull()
+                addClassNames(LumoUtility.Gap.LARGE, "flex-container")
+                style.set("flex-wrap", "wrap")
+
+                verticalLayout(false) {
+                    minWidth = "300px"
+                    style.set("flex", "1 1 320px")
+                    addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM)
+
+                    h4("Donor Policies")
+                    donorHint = span("No donor selected — donor track and sync options are disabled.") {
+                        addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY)
+                    }
+
+                    keepVideoField = checkBox("Keep Video") {
+                        value = options.keepVideoOfPrevious
+                        setTooltipText("Use donor video instead of target video")
+                        addValueChangeListener { updateProcessing { p -> p.copy(keepVideoOfPrevious = it.value) } }
+                    }
+                    keepAudioField = checkBox("Keep all donor audio") {
+                        value = options.keepAudioOfPrevious
+                        setTooltipText("Append every audio track from the donor file")
+                        addValueChangeListener {
+                            updateProcessing { p ->
+                                p.copy(
+                                    keepAudioOfPrevious = it.value,
+                                    fillAudioOfPrevious = if (it.value) false else p.fillAudioOfPrevious,
+                                )
+                            }
+                            if (it.value) fillAudioField.value = false
+                        }
+                    }
+                    fillAudioField = checkBox("Fill missing audio languages") {
+                        value = options.fillAudioOfPrevious && !options.keepAudioOfPrevious
+                        setTooltipText("Add missing donor audio languages and their matching signs/forced/CC/SDH subtitles")
+                        addValueChangeListener {
+                            updateProcessing { p ->
+                                p.copy(
+                                    fillAudioOfPrevious = it.value,
+                                    keepAudioOfPrevious = if (it.value) false else p.keepAudioOfPrevious,
+                                )
+                            }
+                            if (it.value) keepAudioField.value = false
+                        }
+                    }
+                    keepSubsField = checkBox("Keep all donor subs") {
+                        value = options.keepSubsOfPrevious
+                        addValueChangeListener { updateProcessing { p -> p.copy(keepSubsOfPrevious = it.value) } }
+                    }
+                    keepMissingSubsField = checkBox("Keep missing-language subs") {
+                        value = options.keepSubsMissingLanguages
+                        addValueChangeListener { updateProcessing { p -> p.copy(keepSubsMissingLanguages = it.value) } }
+                    }
+                    keepNonEnglishField = checkBox("Keep non-english subs") {
+                        value = options.keepNonEnglish
+                        addValueChangeListener { updateProcessing { p -> p.copy(keepNonEnglish = it.value) } }
+                    }
+
+                    horizontalLayout(false) {
+                        setWidthFull()
+                        defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                        audioSyncField = integerField("Audio Sync (ms)") {
+                            value = options.manualAudioSync.toInt()
+                            isStepButtonsVisible = true
+                            step = 50
+                            valueChangeMode = ValueChangeMode.LAZY
+                            setTooltipText("Delay applied only to donor audio")
+                            addValueChangeListener { updateProcessing { p -> p.copy(manualAudioSync = (it.value ?: 0).toLong()) } }
+                        }
+                        subSyncField = integerField("Sub Sync (ms)") {
+                            value = options.manualSubSync.toInt()
+                            isStepButtonsVisible = true
+                            step = 50
+                            valueChangeMode = ValueChangeMode.LAZY
+                            setTooltipText("Delay applied only to donor subtitles")
+                            addValueChangeListener { updateProcessing { p -> p.copy(manualSubSync = (it.value ?: 0).toLong()) } }
+                        }
+                    }
+                }
+
+                verticalLayout(false) {
+                    minWidth = "300px"
+                    style.set("flex", "1 1 320px")
+                    addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM)
+
+                    h4("Filtering & Transforms")
+                    checkBox("Choose better Audio") {
+                        value = options.keepBetterAudio
+                        setTooltipText("Keep one best Japanese audio candidate (works with or without a donor)")
+                        addValueChangeListener { updateProcessing { p -> p.copy(keepBetterAudio = it.value) } }
+                    }
+                    checkBox("Discard target subs") {
+                        value = options.removeNewSubs
+                        setTooltipText("Drop subtitle tracks from the target before donor subtitle policies run")
+                        addValueChangeListener { updateProcessing { p -> p.copy(removeNewSubs = it.value) } }
+                    }
+                    checkBox("Remove unnecessary subs/audio") {
+                        value = options.removeUnnecessary
+                        setTooltipText("Retain only configured audio and subtitle languages")
+                        addValueChangeListener { updateProcessing { p -> p.copy(removeUnnecessary = it.value) } }
+                    }
+                    checkBox("Restyle subs") {
+                        value = options.restyleSubs
+                        setTooltipText("Restyle matching non-CC/SDH ASS subtitle tracks and collect fonts")
+                        addValueChangeListener { updateProcessing { p -> p.copy(restyleSubs = it.value) } }
+                    }
+                    checkBox("Fix tagging") {
+                        value = options.fixTagging
+                        setTooltipText("Strip track/global tags, standardize BCP-47 languages, and set default/forced/HI flags")
+                        addValueChangeListener { updateProcessing { p -> p.copy(fixTagging = it.value) } }
+                    }
+                    checkBox("Normalize track names") {
+                        value = options.normalizeTrackNames
+                        setTooltipText("Normalize audio and subtitle track titles with language, channels, role, and source")
+                        addValueChangeListener { updateProcessing { p -> p.copy(normalizeTrackNames = it.value) } }
+                    }
+                    checkBox("Treat enm (Honorifics) as English") {
+                        value = current.treatEnmAsEnglish
+                        setTooltipText("Treat Middle English (enm) subtitle tracks as English for selection, restyling, and naming")
+                        addValueChangeListener { update { s -> s.copy(treatEnmAsEnglish = it.value) } }
+                    }
+                }
+            }
+
+            details("Languages & Source Hints") {
+                setWidthFull()
+                verticalLayout(false) {
+                    setWidthFull()
+                    horizontalLayout(false) {
+                        setWidthFull()
+                        style.set("flex-wrap", "wrap")
+                        textField("Audio languages") {
+                            value = options.audioLanguages
+                            valueChangeMode = ValueChangeMode.LAZY
+                            setTooltipText("Comma-separated audio languages kept when 'Remove unnecessary' is enabled")
+                            addValueChangeListener { updateProcessing { p -> p.copy(audioLanguages = it.value) } }
+                        }
+                        textField("Sub languages") {
+                            value = options.subLanguages
+                            valueChangeMode = ValueChangeMode.LAZY
+                            setTooltipText("Comma-separated full subtitle languages kept when 'Remove unnecessary' is enabled")
+                            addValueChangeListener { updateProcessing { p -> p.copy(subLanguages = it.value) } }
+                        }
+                        textField("Restyle languages") {
+                            value = options.restyleLanguages
+                            valueChangeMode = ValueChangeMode.LAZY
+                            setTooltipText("Comma-separated languages whose ASS subtitles will be restyled")
+                            addValueChangeListener { updateProcessing { p -> p.copy(restyleLanguages = it.value) } }
+                        }
+                    }
+                    horizontalLayout(false) {
+                        setWidthFull()
+                        style.set("flex-wrap", "wrap")
+                        textField("Target supplemental info") {
+                            width = "350px"
+                            value = current.supplementalInfo
+                            placeholder = "Optional fallback source text (e.g. parent folder name)"
+                            valueChangeMode = ValueChangeMode.LAZY
+                            addValueChangeListener { update { s -> s.copy(supplementalInfo = it.value) } }
+                        }
+                        donorSupplementalField = textField("Donor supplemental info") {
+                            width = "350px"
+                            value = current.donorSupplementalInfo
+                            placeholder = "Optional fallback donor source text"
+                            valueChangeMode = ValueChangeMode.LAZY
+                            addValueChangeListener { update { s -> s.copy(donorSupplementalInfo = it.value) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    init {
+        setHasDonor(false)
+    }
+
+    fun effectiveProcessing(): ProcessingOptions {
+        val raw = state.processing
+        if (hasDonor) return raw
+        return raw.copy(
+            keepVideoOfPrevious = false,
+            keepAudioOfPrevious = false,
+            fillAudioOfPrevious = false,
+            keepSubsOfPrevious = false,
+            keepSubsMissingLanguages = false,
+            keepNonEnglish = false,
+            manualAudioSync = 0,
+            manualSubSync = 0,
+        )
+    }
+}
