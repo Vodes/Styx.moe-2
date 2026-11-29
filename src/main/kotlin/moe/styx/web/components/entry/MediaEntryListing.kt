@@ -47,16 +47,19 @@ fun entryListing(media: Media) = createComponent {
             if (!media.isSeries.toBoolean() && episodes.isNotEmpty()) {
                 button("Notify Discord") {
                     onClick {
-                        val image = media.thumbID?.let {
+                        val image = media.thumbID?.takeIf { it.isNotBlank() }?.let {
                             dbClient.transaction {
                                 ImageTable.query { selectAll().where { GUID eq it }.toList() }.firstOrNull()
                             }
                         }
-                        if (image == null) {
+                        val thumbnail = image?.getURL()?.takeIf { it.isNotBlank() }
+                        if (thumbnail == null) {
                             topNotification("This media has no thumbnail!")
                             return@onClick
                         }
-                        sendDiscordHookEmbed("Movie added", media.name, image.getURL())
+                        sendDiscordHookEmbed("Movie added", media.name, thumbnail)
+                            .onSuccess { topNotification("Discord notification sent.") }
+                            .onFailure { topNotification("Failed to notify Discord: ${it.message}", 4000) }
                     }
                 }
             }

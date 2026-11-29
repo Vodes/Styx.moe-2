@@ -134,17 +134,24 @@ class ImportDialog(val media: Media, initialSelection: Set<File> = emptySet()) :
                         date = date.plusDays(7)
                     }
                     dbClient.transaction { ChangesTable.setToNow(true, true) }
-                    val image = media.thumbID?.let {
+                    val image = media.thumbID?.takeIf { it.isNotBlank() }?.let {
                         dbClient.transaction {
                             ImageTable.query { selectAll().where { GUID eq it }.toList() }.firstOrNull()
                         }
                     }
-                    val thumbnail = image?.getURL()
-                    if (notifyDiscord.value && thumbnail != null) {
-                        if (media.isSeries.toBoolean()) {
-                            sendDiscordHookEmbed("Batch added", "${media.name} ($newEntries EPs)", thumbnail)
+                    val thumbnail = image?.getURL()?.takeIf { it.isNotBlank() }
+                    if (notifyDiscord.value) {
+                        if (thumbnail == null) {
+                            topNotification("Imported, but skipped Discord notification (no thumbnail).", 3000)
                         } else {
-                            sendDiscordHookEmbed("Movie added", media.name, thumbnail)
+                            val hookResult = if (media.isSeries.toBoolean()) {
+                                sendDiscordHookEmbed("Batch added", "${media.name} ($newEntries EPs)", thumbnail)
+                            } else {
+                                sendDiscordHookEmbed("Movie added", media.name, thumbnail)
+                            }
+                            hookResult.onFailure {
+                                topNotification("Imported, but Discord notification failed: ${it.message}", 4000)
+                            }
                         }
                     }
                     this@ImportDialog.close()

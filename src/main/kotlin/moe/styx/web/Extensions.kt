@@ -29,7 +29,7 @@ fun Image.getURL(): String {
     } else if (hasPNG?.toBoolean() == true) {
         "$baseURL/$GUID.png"
     } else {
-        externalURL as String
+        externalURL.orEmpty()
     }
 }
 
