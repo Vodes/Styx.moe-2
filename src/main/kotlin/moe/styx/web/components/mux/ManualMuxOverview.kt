@@ -286,15 +286,15 @@ class ManualMuxOverview(
                     setWidthFull()
                     style.set("flex-wrap", "wrap")
                     outNameField = textField("Output Name Template") {
-                        width = "320px"
-                        value = $$"$show$ - $ep$ (premux)"
+                        width = "420px"
+                        value = $$"$show$ - S01E$ep$ (CR WEB-DL $res$ $aformat_ja$) [Styx]"
                         valueChangeMode = ValueChangeMode.LAZY
-                        setTooltipText($$"Supports muxtools tokens such as $show$, $ep$, $res$, $acodec$. $crc32$ is unsupported.")
+                        setTooltipText($$"Supports muxtools tokens such as $show$, $ep$, $res$, $aformat_ja$, $aformat$, $vcodec$, $depth$. $crc32$ is unsupported.")
                         addValueChangeListener { markPreviewStale() }
                     }
                     mkvTitleField = textField("MKV Title Template") {
                         width = "260px"
-                        value = $$"$show$ - $ep$"
+                        value = $$"$show$ - S01E$ep$"
                         valueChangeMode = ValueChangeMode.LAZY
                         addValueChangeListener { markPreviewStale() }
                     }
