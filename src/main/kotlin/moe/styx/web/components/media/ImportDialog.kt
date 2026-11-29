@@ -35,8 +35,8 @@ import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 
-class ImportDialog(val media: Media) : Dialog() {
-    private var selected: Set<File> = emptySet()
+class ImportDialog(val media: Media, initialSelection: Set<File> = emptySet()) : Dialog() {
+    private var selected: Set<File> = initialSelection
     private lateinit var layout: VerticalLayout
     private lateinit var firstEpDatePicker: DatePicker
     private lateinit var notifyDiscord: Checkbox
@@ -150,6 +150,9 @@ class ImportDialog(val media: Media) : Dialog() {
                     this@ImportDialog.close()
                 }
             }
+        }
+        if (selected.isNotEmpty()) {
+            update()
         }
     }
 

@@ -6,12 +6,14 @@ import com.github.mvysny.kaributesting.v10._getFormattedRow
 import com.github.mvysny.kaributesting.v10._size
 import com.github.mvysny.kaributools.Badge
 import com.vaadin.flow.component.Component
+import com.vaadin.flow.component.button.Button
 import com.vaadin.flow.component.checkbox.Checkbox
 import com.vaadin.flow.component.details.Details
 import com.vaadin.flow.component.grid.Grid
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup
 import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.component.textfield.TextField
+import moe.styx.common.data.Media
 import moe.styx.downloader.muxing.AttachmentPlanDto
 import moe.styx.downloader.muxing.BatchMatchDto
 import moe.styx.downloader.muxing.BatchPreflightDto
@@ -413,6 +415,49 @@ class ManualMuxOverviewTest : DynaTest({
         val batchGrid = components.filterIsInstance<Grid<*>>().first()
         check(batchGrid._size() == 1)
         check(texts.any { it == "Episode Plan: Show - 01.mkv" })
+    }
+
+    test("presets, target/donor swap, and associated media pre-fill work cleanly") {
+        val media = Media(
+            GUID = "guid-1",
+            name = "Frieren",
+            nameJP = "Sousou no Frieren",
+            nameEN = "Frieren: Beyond Journey's End",
+            synopsisEN = "",
+            synopsisDE = "",
+            thumbID = "",
+        )
+        val overview = ManualMuxOverview(initialMedia = media)
+        val components = overview.allComponents()
+        val textFields = components.filterIsInstance<TextField>().associateBy { it.label }
+        val buttons = components.filterIsInstance<Button>().associateBy { it.text }
+
+        check(textFields.getValue("Show Name Override").value == "Frieren: Beyond Journey's End")
+
+        textFields.getValue("Target Folder").value = "/media/A"
+        textFields.getValue("Donor Folder (Optional)").value = "/media/B"
+        buttons.getValue("Swap Target / Donor").click()
+        check(textFields.getValue("Target Folder").value == "/media/B")
+        check(textFields.getValue("Donor Folder (Optional)").value == "/media/A")
+
+        buttons.getValue("Standard Merge").click()
+        val merged = overview.buildRequest().getOrThrow()
+        check(merged.processing.fillAudioOfPrevious)
+        check(merged.processing.keepSubsMissingLanguages)
+        check(merged.processing.restyleSubs)
+        check(merged.processing.fixTagging)
+        check(merged.processing.normalizeTrackNames)
+
+        textFields.getValue("Donor Folder (Optional)").value = ""
+        buttons.getValue("In-Place Metadata Fix").click()
+        val inPlace = overview.buildRequest().getOrThrow()
+        check(inPlace.inPlace)
+        check(inPlace.processing.fixTagging && inPlace.processing.normalizeTrackNames)
+        check(!inPlace.processing.restyleSubs && !inPlace.processing.removeUnnecessary)
+
+        buttons.getValue("Reset Options").click()
+        val reset = overview.buildRequest().getOrThrow()
+        check(!reset.inPlace && !reset.processing.fixTagging && !reset.processing.normalizeTrackNames)
     }
 })
 

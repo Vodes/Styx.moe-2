@@ -3,8 +3,10 @@ package moe.styx.web.components.mux
 import com.github.mvysny.karibudsl.v10.*
 import com.github.mvysny.kaributools.Badge
 import com.github.mvysny.kaributools.BadgeVariant
+import com.vaadin.flow.component.button.ButtonVariant
 import com.vaadin.flow.component.grid.Grid
 import com.vaadin.flow.component.grid.GridVariant
+import com.vaadin.flow.component.orderedlayout.FlexComponent
 import com.vaadin.flow.component.orderedlayout.VerticalLayout
 import com.vaadin.flow.theme.lumo.LumoUtility
 import moe.styx.downloader.muxing.BatchPreflightDto
@@ -13,7 +15,9 @@ import moe.styx.downloader.muxing.MuxPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
 
-class MuxPreviewPanel : KComposite() {
+class MuxPreviewPanel(
+    private val onInspectFile: ((String) -> Unit)? = null,
+) : KComposite() {
     private lateinit var contentLayout: VerticalLayout
 
     val root = ui {
@@ -215,7 +219,24 @@ class MuxPreviewPanel : KComposite() {
             setWidthFull()
             addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
 
-            h4("Episode Plan: ${File(plan.output).name}")
+            horizontalLayout(false) {
+                setWidthFull()
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+                h4("Episode Plan: ${File(plan.output).name}")
+                if (onInspectFile != null) {
+                    button("Inspect Target") {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY)
+                        onClick { onInspectFile.invoke(plan.target) }
+                    }
+                    if (plan.donor != null) {
+                        button("Inspect Donor") {
+                            addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY)
+                            onClick { onInspectFile.invoke(plan.donor!!) }
+                        }
+                    }
+                }
+            }
             span("Target: ${plan.target}") { addClassNames(LumoUtility.FontSize.SMALL) }
             if (plan.donor != null) {
                 span("Donor: ${plan.donor}") { addClassNames(LumoUtility.FontSize.SMALL) }

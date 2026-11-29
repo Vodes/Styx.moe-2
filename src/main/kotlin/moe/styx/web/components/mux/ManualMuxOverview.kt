@@ -31,17 +31,25 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.styx.common.data.Media
+import moe.styx.common.data.ProcessingOptions
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.ManualMuxRequest
 import moe.styx.downloader.muxing.dryRunManualMux
 import moe.styx.downloader.utils.inspectMedia
+import moe.styx.web.components.media.ImportDialog
+import moe.styx.web.components.media.MediaChooseDialog
 import moe.styx.web.topNotification
 import moe.styx.web.vaadin
 import org.vaadin.lineawesome.LineAwesomeIcon
 import java.io.File
 
-class ManualMuxOverview : KComposite() {
+class ManualMuxOverview(
+    initialMedia: Media? = null,
+    private val initialShowDir: File? = null,
+) : KComposite() {
+    private var associatedMedia: Media? = initialMedia
     private var mode: ManualMuxMode = ManualMuxMode.BATCH
     private var lastDryRunResult: ManualMuxDryRunResult? = null
     private var previewFresh: Boolean = false
@@ -49,10 +57,12 @@ class ManualMuxOverview : KComposite() {
     private var lastRenderedStatus: MuxJobStatus? = null
     private var lastRenderedEpisodes: List<EpisodeRunState>? = null
     private var lastRenderedLogCount: Int = -1
+    private var lastJobOutputs: List<String> = emptyList()
 
     private var viewScope: CoroutineScope? = null
     private var activeDryRunJob: Job? = null
 
+    private lateinit var mediaBanner: HorizontalLayout
     private lateinit var modeSelector: RadioButtonGroup<ManualMuxMode>
     private lateinit var targetField: TextField
     private lateinit var donorField: TextField
@@ -83,6 +93,7 @@ class ManualMuxOverview : KComposite() {
 
     private lateinit var executionSection: VerticalLayout
     private lateinit var jobStatusBadge: Badge
+    private lateinit var importOutputsButton: Button
     private lateinit var jobProgressLabel: Span
     private lateinit var jobProgressBar: ProgressBar
     private lateinit var episodeProgressGrid: Grid<EpisodeRunState>
@@ -100,23 +111,68 @@ class ManualMuxOverview : KComposite() {
                 addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL)
             }
 
+            mediaBanner = horizontalLayout(false) {
+                setWidthFull()
+                isVisible = associatedMedia != null
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+                addClassNames(LumoUtility.Padding.SMALL, LumoUtility.Border.ALL, LumoUtility.BorderColor.PRIMARY_50, LumoUtility.BorderRadius.MEDIUM)
+                associatedMedia?.let { media ->
+                    span("Show: ${media.name}") { addClassNames(LumoUtility.FontWeight.SEMIBOLD) }
+                    initialShowDir?.takeIf { it.isDirectory }?.let { showDir ->
+                        button("Use Show Folder as Donor") {
+                            addThemeVariants(ButtonVariant.LUMO_SMALL)
+                            onClick {
+                                modeSelector.value = ManualMuxMode.BATCH
+                                donorField.value = showDir.absolutePath
+                            }
+                        }
+                        button("Use Show Folder as Output") {
+                            addThemeVariants(ButtonVariant.LUMO_SMALL)
+                            onClick {
+                                lastSuggestedOutDir = null
+                                inPlaceCheckbox.value = false
+                                outDirField.value = showDir.absolutePath
+                            }
+                        }
+                    }
+                    button("Unlink") {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY)
+                        onClick {
+                            associatedMedia = null
+                            mediaBanner.isVisible = false
+                        }
+                    }
+                }
+            }
+
             verticalLayout(false) {
                 setWidthFull()
                 addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
 
-                modeSelector = radioButtonGroup<ManualMuxMode>("Mode") {
-                    setItems(ManualMuxMode.BATCH, ManualMuxMode.SINGLE)
-                    setItemLabelGenerator {
-                        when (it) {
-                            ManualMuxMode.BATCH -> "Batch (Folders)"
-                            ManualMuxMode.SINGLE -> "Single (Files)"
+                horizontalLayout(false) {
+                    setWidthFull()
+                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                    style.set("flex-wrap", "wrap")
+                    modeSelector = radioButtonGroup<ManualMuxMode>("Mode") {
+                        setItems(ManualMuxMode.BATCH, ManualMuxMode.SINGLE)
+                        setItemLabelGenerator {
+                            when (it) {
+                                ManualMuxMode.BATCH -> "Batch (Folders)"
+                                ManualMuxMode.SINGLE -> "Single (Files)"
+                            }
+                        }
+                        value = ManualMuxMode.BATCH
+                        addValueChangeListener {
+                            mode = it.value ?: ManualMuxMode.BATCH
+                            updateModeControls()
+                            markPreviewStale()
                         }
                     }
-                    value = ManualMuxMode.BATCH
-                    addValueChangeListener {
-                        mode = it.value ?: ManualMuxMode.BATCH
-                        updateModeControls()
-                        markPreviewStale()
+                    button("Swap Target / Donor", LineAwesomeIcon.EXCHANGE_ALT_SOLID.create()) {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL)
+                        setTooltipText("Swap target and donor paths")
+                        onClick { swapTargetAndDonor() }
                     }
                 }
 
@@ -242,6 +298,7 @@ class ManualMuxOverview : KComposite() {
                     }
                     showNameField = textField("Show Name Override") {
                         width = "240px"
+                        value = associatedMedia?.let { it.nameEN?.takeIf { en -> en.isNotBlank() } ?: it.name } ?: ""
                         placeholder = "Auto-parsed from filename"
                         valueChangeMode = ValueChangeMode.LAZY
                         addValueChangeListener { markPreviewStale() }
@@ -300,6 +357,32 @@ class ManualMuxOverview : KComposite() {
                 }
             }
 
+            horizontalLayout(false) {
+                setWidthFull()
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+                span("Presets:") { addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY) }
+                button("Standard Merge") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL)
+                    setTooltipText("Fill missing donor audio/subs, remove unnecessary tracks, restyle ASS, fix tags, and normalize track names")
+                    onClick { applyStandardMergePreset() }
+                }
+                button("Single-Source Cleanup") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL)
+                    setTooltipText("Remove unnecessary tracks, restyle ASS, fix tags, and normalize track names")
+                    onClick { applySingleCleanupPreset() }
+                }
+                button("In-Place Metadata Fix") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL)
+                    setTooltipText("Edit tags and track names in place without remuxing (requires no donor)")
+                    onClick { applyInPlaceMetadataPreset() }
+                }
+                button("Reset Options") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY)
+                    onClick { resetOptionsPreset() }
+                }
+            }
+
             optionsForm = MuxOptionsForm {
                 markPreviewStale()
             }
@@ -332,7 +415,7 @@ class ManualMuxOverview : KComposite() {
                 setWidthFull()
                 addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
                 h3("Dry-Run Preview")
-                previewPanel = MuxPreviewPanel()
+                previewPanel = MuxPreviewPanel(onInspectFile = ::openInspectDialog)
                 add(previewPanel)
             }
 
@@ -343,9 +426,15 @@ class ManualMuxOverview : KComposite() {
 
                 horizontalLayout(false) {
                     defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                    style.set("flex-wrap", "wrap")
                     h3("Execution Progress")
                     jobStatusBadge = Badge("Idle").apply { addThemeVariants(BadgeVariant.CONTRAST) }
                     add(jobStatusBadge)
+                    importOutputsButton = button("Import Outputs...") {
+                        addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL)
+                        isVisible = false
+                        onClick { openImportOutputs() }
+                    }
                 }
                 jobProgressLabel = span("") { addClassNames(LumoUtility.FontSize.SMALL) }
                 jobProgressBar = progressBar {
@@ -449,6 +538,99 @@ class ManualMuxOverview : KComposite() {
                 treatEnmAsEnglish = optionsState.treatEnmAsEnglish,
                 processing = optionsForm.effectiveProcessing(),
             )
+        )
+    }
+
+    private fun swapTargetAndDonor() {
+        val currentTarget = targetField.value.orEmpty()
+        val currentDonor = donorField.value.orEmpty()
+        targetField.value = currentDonor
+        donorField.value = currentTarget
+    }
+
+    private fun applyStandardMergePreset() {
+        inPlaceCheckbox.value = false
+        val current = optionsForm.current().processing
+        optionsForm.applyProcessingPreset(
+            current.copy(
+                keepVideoOfPrevious = false,
+                keepAudioOfPrevious = false,
+                fillAudioOfPrevious = true,
+                keepBetterAudio = false,
+                removeNewSubs = false,
+                keepSubsOfPrevious = false,
+                keepSubsMissingLanguages = true,
+                keepNonEnglish = false,
+                removeUnnecessary = true,
+                restyleSubs = true,
+                fixTagging = true,
+                normalizeTrackNames = true,
+            )
+        )
+    }
+
+    private fun applySingleCleanupPreset() {
+        inPlaceCheckbox.value = false
+        val current = optionsForm.current().processing
+        optionsForm.applyProcessingPreset(
+            current.copy(
+                keepVideoOfPrevious = false,
+                keepAudioOfPrevious = false,
+                fillAudioOfPrevious = false,
+                keepBetterAudio = false,
+                removeNewSubs = false,
+                keepSubsOfPrevious = false,
+                keepSubsMissingLanguages = false,
+                keepNonEnglish = false,
+                manualAudioSync = 0,
+                manualSubSync = 0,
+                removeUnnecessary = true,
+                restyleSubs = true,
+                fixTagging = true,
+                normalizeTrackNames = true,
+            )
+        )
+    }
+
+    private fun applyInPlaceMetadataPreset() {
+        if (!donorField.value.isNullOrBlank()) {
+            topNotification("Clear the donor field first to use In-Place Metadata Fix.")
+            return
+        }
+        inPlaceCheckbox.value = true
+        val current = optionsForm.current().processing
+        optionsForm.applyProcessingPreset(
+            current.copy(
+                keepVideoOfPrevious = false,
+                keepAudioOfPrevious = false,
+                fillAudioOfPrevious = false,
+                keepBetterAudio = false,
+                removeNewSubs = false,
+                keepSubsOfPrevious = false,
+                keepSubsMissingLanguages = false,
+                keepNonEnglish = false,
+                manualAudioSync = 0,
+                manualSubSync = 0,
+                removeUnnecessary = false,
+                restyleSubs = false,
+                fixTagging = true,
+                normalizeTrackNames = true,
+            )
+        )
+    }
+
+    private fun resetOptionsPreset() {
+        inPlaceCheckbox.value = false
+        val current = optionsForm.current().processing
+        optionsForm.applyProcessingPreset(
+            ProcessingOptions(
+                removeUnnecessary = false,
+                fixTagging = false,
+                audioLanguages = current.audioLanguages,
+                subLanguages = current.subLanguages,
+                restyleLanguages = current.restyleLanguages,
+            ),
+            treatEnmAsEnglish = true,
         )
     }
 
@@ -588,8 +770,30 @@ class ManualMuxOverview : KComposite() {
         }
     }
 
+    private fun openImportOutputs() {
+        val files = lastJobOutputs.map(::File).filter(File::isFile).toSet()
+        if (files.isEmpty()) {
+            topNotification("No output files found on disk to import.")
+            return
+        }
+        val linkedMedia = associatedMedia
+        if (linkedMedia != null) {
+            ImportDialog(linkedMedia, files).open()
+        } else {
+            MediaChooseDialog("") { chosen ->
+                if (chosen != null) {
+                    ImportDialog(chosen, files).open()
+                }
+            }.open()
+        }
+    }
+
     private fun renderJobSnapshot(snap: MuxJobSnapshot) {
         executionSection.isVisible = true
+        lastJobOutputs = snap.outputs
+        importOutputsButton.isVisible = snap.status == MuxJobStatus.COMPLETED && snap.outputs.isNotEmpty()
+        importOutputsButton.text = associatedMedia?.let { "Import Outputs to ${it.name}" } ?: "Import Outputs..."
+
         if (lastRenderedStatus != snap.status) {
             lastRenderedStatus = snap.status
             jobStatusBadge.text = snap.status.name

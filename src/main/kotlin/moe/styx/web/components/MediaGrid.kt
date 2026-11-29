@@ -35,6 +35,7 @@ import moe.styx.web.dbClient
 import moe.styx.web.toISODate
 import moe.styx.web.views.sub.DownloadableView
 import moe.styx.web.views.sub.MediaView
+import moe.styx.web.views.sub.MuxView
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -193,6 +194,13 @@ class MediaGrid(exclude: String = "", initialSearch: String? = null, onClickItem
                     onClick {
                         close()
                         ImportDialog(media).open()
+                    }
+                }
+                button("Manual Mux") {
+                    addClassNames(Padding.Vertical.MEDIUM)
+                    onClick {
+                        UI.getCurrent().navigate(MuxView::class.java, QueryParameters.of("media", media.GUID))
+                        close()
                     }
                 }
                 button("Merge Media") {

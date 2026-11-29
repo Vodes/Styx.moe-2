@@ -28,13 +28,22 @@ class MuxOptionsForm(
     }
 
     private var hasDonor: Boolean = false
+    private var suppressEvents: Boolean = false
+
     private lateinit var donorHint: Span
     private lateinit var keepVideoField: Checkbox
     private lateinit var keepAudioField: Checkbox
     private lateinit var fillAudioField: Checkbox
+    private lateinit var bestAudioField: Checkbox
+    private lateinit var discardTargetSubsField: Checkbox
     private lateinit var keepSubsField: Checkbox
     private lateinit var keepMissingSubsField: Checkbox
     private lateinit var keepNonEnglishField: Checkbox
+    private lateinit var removeUnnecessaryField: Checkbox
+    private lateinit var restyleSubsField: Checkbox
+    private lateinit var fixTaggingField: Checkbox
+    private lateinit var normalizeTrackNamesField: Checkbox
+    private lateinit var treatEnmField: Checkbox
     private lateinit var audioSyncField: IntegerField
     private lateinit var subSyncField: IntegerField
     private lateinit var donorSupplementalField: TextField
@@ -62,7 +71,34 @@ class MuxOptionsForm(
         donorControls.forEach { it.isEnabled = enabled }
     }
 
+    fun applyProcessingPreset(preset: ProcessingOptions, treatEnmAsEnglish: Boolean = state.treatEnmAsEnglish) {
+        val normalized = if (preset.keepAudioOfPrevious) preset.copy(fillAudioOfPrevious = false) else preset
+        state = state.copy(processing = normalized, treatEnmAsEnglish = treatEnmAsEnglish)
+        suppressEvents = true
+        try {
+            keepVideoField.value = normalized.keepVideoOfPrevious
+            keepAudioField.value = normalized.keepAudioOfPrevious
+            fillAudioField.value = normalized.fillAudioOfPrevious
+            bestAudioField.value = normalized.keepBetterAudio
+            discardTargetSubsField.value = normalized.removeNewSubs
+            keepSubsField.value = normalized.keepSubsOfPrevious
+            keepMissingSubsField.value = normalized.keepSubsMissingLanguages
+            keepNonEnglishField.value = normalized.keepNonEnglish
+            removeUnnecessaryField.value = normalized.removeUnnecessary
+            restyleSubsField.value = normalized.restyleSubs
+            fixTaggingField.value = normalized.fixTagging
+            normalizeTrackNamesField.value = normalized.normalizeTrackNames
+            treatEnmField.value = treatEnmAsEnglish
+            audioSyncField.value = normalized.manualAudioSync.toInt()
+            subSyncField.value = normalized.manualSubSync.toInt()
+        } finally {
+            suppressEvents = false
+        }
+        onChange(state)
+    }
+
     private fun update(transform: (MuxOptionsState) -> MuxOptionsState) {
+        if (suppressEvents) return
         state = transform(state)
         onChange(state)
     }
@@ -103,6 +139,7 @@ class MuxOptionsForm(
                         value = options.keepAudioOfPrevious
                         setTooltipText("Append every audio track from the donor file")
                         addValueChangeListener {
+                            if (suppressEvents) return@addValueChangeListener
                             updateProcessing { p ->
                                 p.copy(
                                     keepAudioOfPrevious = it.value,
@@ -116,6 +153,7 @@ class MuxOptionsForm(
                         value = options.fillAudioOfPrevious && !options.keepAudioOfPrevious
                         setTooltipText("Add missing donor audio languages and their matching signs/forced/CC/SDH subtitles")
                         addValueChangeListener {
+                            if (suppressEvents) return@addValueChangeListener
                             updateProcessing { p ->
                                 p.copy(
                                     fillAudioOfPrevious = it.value,
@@ -166,37 +204,37 @@ class MuxOptionsForm(
                     addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM)
 
                     h4("Filtering & Transforms")
-                    checkBox("Choose better Audio") {
+                    bestAudioField = checkBox("Choose better Audio") {
                         value = options.keepBetterAudio
                         setTooltipText("Keep one best Japanese audio candidate (works with or without a donor)")
                         addValueChangeListener { updateProcessing { p -> p.copy(keepBetterAudio = it.value) } }
                     }
-                    checkBox("Discard target subs") {
+                    discardTargetSubsField = checkBox("Discard target subs") {
                         value = options.removeNewSubs
                         setTooltipText("Drop subtitle tracks from the target before donor subtitle policies run")
                         addValueChangeListener { updateProcessing { p -> p.copy(removeNewSubs = it.value) } }
                     }
-                    checkBox("Remove unnecessary subs/audio") {
+                    removeUnnecessaryField = checkBox("Remove unnecessary subs/audio") {
                         value = options.removeUnnecessary
                         setTooltipText("Retain only configured audio and subtitle languages")
                         addValueChangeListener { updateProcessing { p -> p.copy(removeUnnecessary = it.value) } }
                     }
-                    checkBox("Restyle subs") {
+                    restyleSubsField = checkBox("Restyle subs") {
                         value = options.restyleSubs
                         setTooltipText("Restyle matching non-CC/SDH ASS subtitle tracks and collect fonts")
                         addValueChangeListener { updateProcessing { p -> p.copy(restyleSubs = it.value) } }
                     }
-                    checkBox("Fix tagging") {
+                    fixTaggingField = checkBox("Fix tagging") {
                         value = options.fixTagging
                         setTooltipText("Strip track/global tags, standardize BCP-47 languages, and set default/forced/HI flags")
                         addValueChangeListener { updateProcessing { p -> p.copy(fixTagging = it.value) } }
                     }
-                    checkBox("Normalize track names") {
+                    normalizeTrackNamesField = checkBox("Normalize track names") {
                         value = options.normalizeTrackNames
                         setTooltipText("Normalize audio and subtitle track titles with language, channels, role, and source")
                         addValueChangeListener { updateProcessing { p -> p.copy(normalizeTrackNames = it.value) } }
                     }
-                    checkBox("Treat enm (Honorifics) as English") {
+                    treatEnmField = checkBox("Treat enm (Honorifics) as English") {
                         value = current.treatEnmAsEnglish
                         setTooltipText("Treat Middle English (enm) subtitle tracks as English for selection, restyling, and naming")
                         addValueChangeListener { update { s -> s.copy(treatEnmAsEnglish = it.value) } }
