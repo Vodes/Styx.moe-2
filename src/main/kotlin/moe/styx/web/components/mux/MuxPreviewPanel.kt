@@ -144,7 +144,7 @@ class MuxPreviewPanel(
         issueBlock(
             "Unmatched Targets",
             preflight.unmatchedTargets,
-            hint = "Enable 'Skip unmatched targets' or adjust Donor Season / Episode Offset.",
+            hint = "Enable 'Ignore season', adjust Target/Donor Season or Episode Offset, or enable 'Skip unmatched targets'.",
             isError = preflight.skipped.isEmpty(),
         )
         issueBlock(

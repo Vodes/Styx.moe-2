@@ -80,7 +80,9 @@ class ManualMuxOverview(
     private lateinit var episodeField: TextField
     private lateinit var explicitOutputField: TextField
     private lateinit var batchOptionsRow: HorizontalLayout
+    private lateinit var targetSeasonField: IntegerField
     private lateinit var donorSeasonField: IntegerField
+    private lateinit var ignoreSeasonCheckbox: Checkbox
     private lateinit var episodeOffsetField: IntegerField
     private lateinit var skipUnmatchedCheckbox: Checkbox
 
@@ -334,6 +336,14 @@ class ManualMuxOverview(
                     setWidthFull()
                     defaultVerticalComponentAlignment = FlexComponent.Alignment.END
                     style.set("flex-wrap", "wrap")
+                    targetSeasonField = integerField("Target Season Override") {
+                        width = "200px"
+                        min = 0
+                        placeholder = "Auto"
+                        setTooltipText("Override season for all target files when matching (0 allows specials)")
+                        valueChangeMode = ValueChangeMode.LAZY
+                        addValueChangeListener { markPreviewStale() }
+                    }
                     donorSeasonField = integerField("Donor Season Override") {
                         width = "200px"
                         min = 0
@@ -349,6 +359,13 @@ class ManualMuxOverview(
                         setTooltipText("Offset applied to donor episode numbers when matching")
                         valueChangeMode = ValueChangeMode.LAZY
                         addValueChangeListener { markPreviewStale() }
+                    }
+                    ignoreSeasonCheckbox = checkBox("Ignore season") {
+                        setTooltipText("Match target and donor by episode number only, ignoring season tags (multi-season duplicates still fail safely)")
+                        addValueChangeListener {
+                            syncSeasonControls()
+                            markPreviewStale()
+                        }
                     }
                     skipUnmatchedCheckbox = checkBox("Skip unmatched targets") {
                         setTooltipText("Skip unmatched or unparseable files in target folder instead of failing preflight")
@@ -499,7 +516,12 @@ class ManualMuxOverview(
         if (padding < 2) {
             return Result.failure(IllegalArgumentException("Episode padding must be at least 2."))
         }
-        val donorSeason = if (mode == ManualMuxMode.BATCH && donorFile != null) donorSeasonField.value else null
+        val ignoreSeason = mode == ManualMuxMode.BATCH && ignoreSeasonCheckbox.value == true
+        val targetSeason = if (mode == ManualMuxMode.BATCH && !ignoreSeason) targetSeasonField.value else null
+        if (targetSeason != null && targetSeason < 0) {
+            return Result.failure(IllegalArgumentException("Target season override must be 0 or greater."))
+        }
+        val donorSeason = if (mode == ManualMuxMode.BATCH && donorFile != null && !ignoreSeason) donorSeasonField.value else null
         if (donorSeason != null && donorSeason < 0) {
             return Result.failure(IllegalArgumentException("Donor season override must be 0 or greater."))
         }
@@ -531,6 +553,8 @@ class ManualMuxOverview(
                 inPlace = inPlace,
                 overwrite = overwriteCheckbox.value == true && !inPlace,
                 donorSeason = donorSeason,
+                targetSeason = targetSeason,
+                ignoreSeason = ignoreSeason,
                 episodeOffset = if (mode == ManualMuxMode.BATCH && donorFile != null) (episodeOffsetField.value ?: 0) else 0,
                 skipUnmatched = mode == ManualMuxMode.BATCH && skipUnmatchedCheckbox.value == true,
                 supplementalInfo = optionsState.supplementalInfo.trim().takeIf { it.isNotBlank() },
@@ -648,13 +672,20 @@ class ManualMuxOverview(
     private fun syncDonorAvailability() {
         val hasDonor = !donorField.value.isNullOrBlank()
         optionsForm.setHasDonor(hasDonor)
-        donorSeasonField.isEnabled = hasDonor
+        syncSeasonControls()
         episodeOffsetField.isEnabled = hasDonor
         if (hasDonor && inPlaceCheckbox.value) {
             inPlaceCheckbox.value = false
         }
         inPlaceCheckbox.isEnabled = !hasDonor
         updateOutputControls()
+    }
+
+    private fun syncSeasonControls() {
+        val hasDonor = !donorField.value.isNullOrBlank()
+        val ignoreSeason = ignoreSeasonCheckbox.value == true
+        targetSeasonField.isEnabled = !ignoreSeason
+        donorSeasonField.isEnabled = hasDonor && !ignoreSeason
     }
 
     private fun updateOutputControls() {
