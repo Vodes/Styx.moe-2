@@ -459,6 +459,36 @@ class ManualMuxOverviewTest : DynaTest({
         val reset = overview.buildRequest().getOrThrow()
         check(!reset.inPlace && !reset.processing.fixTagging && !reset.processing.normalizeTrackNames)
     }
+
+    test("dry-run preview is collapsible and auto-collapses when execution starts") {
+        val overview = ManualMuxOverview()
+        val previewDetails = overview.allComponents()
+            .filterIsInstance<Details>()
+            .single { it.summary?.element?.text == "Dry-Run Preview" }
+
+        check(previewDetails.isOpened)
+        check(previewDetails.allComponents().any { it is MuxPreviewPanel })
+
+        val job1Start = MuxJobSnapshot(
+            id = "job-1",
+            mode = ManualMuxMode.BATCH,
+            targetLabel = "Show",
+            status = MuxJobStatus.RUNNING,
+            total = 2,
+            completed = 0,
+        )
+        overview.renderJobSnapshot(job1Start)
+        check(!previewDetails.isOpened)
+
+        // Manually re-opening while the same job progresses should not snap it closed again
+        previewDetails.isOpened = true
+        overview.renderJobSnapshot(job1Start.copy(completed = 1, currentEpisode = "02"))
+        check(previewDetails.isOpened)
+
+        // Starting a new job collapses it again
+        overview.renderJobSnapshot(job1Start.copy(id = "job-2", completed = 0, currentEpisode = "01"))
+        check(!previewDetails.isOpened)
+    }
 })
 
 private fun samplePlan(

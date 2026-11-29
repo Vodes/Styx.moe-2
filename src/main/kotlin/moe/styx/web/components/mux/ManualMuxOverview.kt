@@ -8,9 +8,11 @@ import com.vaadin.flow.component.DetachEvent
 import com.vaadin.flow.component.button.Button
 import com.vaadin.flow.component.button.ButtonVariant
 import com.vaadin.flow.component.checkbox.Checkbox
+import com.vaadin.flow.component.details.Details
 import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.component.grid.Grid
 import com.vaadin.flow.component.grid.GridVariant
+import com.vaadin.flow.component.html.H3
 import com.vaadin.flow.component.html.Span
 import com.vaadin.flow.component.orderedlayout.FlexComponent
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout
@@ -54,6 +56,7 @@ class ManualMuxOverview(
     private var lastDryRunResult: ManualMuxDryRunResult? = null
     private var previewFresh: Boolean = false
     private var lastSuggestedOutDir: String? = null
+    private var lastRenderedJobId: String? = null
     private var lastRenderedStatus: MuxJobStatus? = null
     private var lastRenderedEpisodes: List<EpisodeRunState>? = null
     private var lastRenderedLogCount: Int = -1
@@ -91,6 +94,7 @@ class ManualMuxOverview(
     private lateinit var startMuxButton: Button
     private lateinit var cancelButton: Button
     private lateinit var previewStatusBadge: Span
+    private lateinit var previewDetails: Details
     private lateinit var previewPanel: MuxPreviewPanel
 
     private lateinit var executionSection: VerticalLayout
@@ -431,9 +435,15 @@ class ManualMuxOverview(
             verticalLayout(false) {
                 setWidthFull()
                 addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
-                h3("Dry-Run Preview")
-                previewPanel = MuxPreviewPanel(onInspectFile = ::openInspectDialog)
-                add(previewPanel)
+                previewDetails = details {
+                    setWidthFull()
+                    summary = H3("Dry-Run Preview").apply {
+                        addClassNames(LumoUtility.Margin.NONE)
+                    }
+                    isOpened = true
+                    previewPanel = MuxPreviewPanel(onInspectFile = ::openInspectDialog)
+                    add(previewPanel)
+                }
             }
 
             executionSection = verticalLayout(false) {
@@ -731,6 +741,7 @@ class ManualMuxOverview(
         }
         val scope = viewScope ?: return
         previewFresh = false
+        previewDetails.isOpened = true
         previewStatusBadge.text = "Running dry-run preview..."
         previewPanel.showLoading()
 
@@ -784,9 +795,13 @@ class ManualMuxOverview(
             else -> emptyList()
         }
 
-        MuxJobManager.startJob(request, plannedEpisodes).onFailure {
-            topNotification(it.message ?: "Could not start mux job.")
-        }
+        MuxJobManager.startJob(request, plannedEpisodes)
+            .onSuccess {
+                previewDetails.isOpened = false
+            }
+            .onFailure {
+                topNotification(it.message ?: "Could not start mux job.")
+            }
     }
 
     private fun cancelRunningOperation() {
@@ -819,11 +834,17 @@ class ManualMuxOverview(
         }
     }
 
-    private fun renderJobSnapshot(snap: MuxJobSnapshot) {
+    internal fun renderJobSnapshot(snap: MuxJobSnapshot) {
         executionSection.isVisible = true
         lastJobOutputs = snap.outputs
         importOutputsButton.isVisible = snap.status == MuxJobStatus.COMPLETED && snap.outputs.isNotEmpty()
         importOutputsButton.text = associatedMedia?.let { "Import Outputs to ${it.name}" } ?: "Import Outputs..."
+
+        val jobOrStatusChanged = lastRenderedJobId != snap.id || lastRenderedStatus != snap.status
+        if (jobOrStatusChanged && snap.status == MuxJobStatus.RUNNING) {
+            previewDetails.isOpened = false
+        }
+        lastRenderedJobId = snap.id
 
         if (lastRenderedStatus != snap.status) {
             lastRenderedStatus = snap.status
