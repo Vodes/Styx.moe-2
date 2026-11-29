@@ -21,6 +21,10 @@ import moe.styx.db.tables.MediaEntryTable
 import moe.styx.db.tables.MediaInfoTable
 import moe.styx.downloader.parsing.parseEpisodeAndVersion
 import moe.styx.downloader.utils.getMediaInfo
+import moe.styx.web.components.files.FileTreeDataProvider
+import moe.styx.web.components.files.FileTreeGrid
+import moe.styx.web.components.files.LocalFileNodeSource
+import moe.styx.web.components.files.configuredMediaDir
 import moe.styx.web.data.sendDiscordHookEmbed
 import moe.styx.web.dbClient
 import moe.styx.web.getURL
@@ -28,9 +32,6 @@ import moe.styx.web.newGUID
 import moe.styx.web.topNotification
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.vaadin.filesystemdataprovider.FileTypeResolver
-import org.vaadin.filesystemdataprovider.FilesystemData
-import org.vaadin.filesystemdataprovider.FilesystemDataProvider
 import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
@@ -182,32 +183,51 @@ class ImportDialog(val media: Media, initialSelection: Set<File> = emptySet()) :
 
 data class FileEPCombo(val file: File, val episode: String, val version: Int?)
 
-class FileBrowserDialog(private val allowMultiple: Boolean = true, val onClose: (Set<File>) -> Unit) : Dialog() {
+class FileBrowserDialog(
+    private val allowMultiple: Boolean = true,
+    private val rootDir: File = configuredMediaDir(),
+    val onClose: (Set<File>) -> Unit,
+) : Dialog() {
     private var selected: Set<File> = emptySet()
 
     init {
-        setSizeFull()
-        maxWidth = "800px"
-        maxHeight = "600px"
-        val rootData = FilesystemData(File("/var/Anime"), true)
-        val provider = FilesystemDataProvider(rootData)
-        treeGrid(provider) {
+        isDraggable = true
+        isResizable = true
+        width = "min(95vw, 820px)"
+        height = "min(85vh, 640px)"
+
+        val effectiveRoot = if (rootDir.isDirectory) rootDir else File(".")
+        val provider = FileTreeDataProvider(LocalFileNodeSource(effectiveRoot))
+
+        verticalLayout {
             setSizeFull()
-            setSelectionMode(if (allowMultiple) Grid.SelectionMode.MULTI else Grid.SelectionMode.SINGLE)
-            addComponentHierarchyColumn {
-                horizontalLayout {
-                    defaultVerticalComponentAlignment = FlexComponent.Alignment.END
-                    FileTypeResolver.getIcon(it)
-                    nativeLabel(it.name) {
-                        setWidthFull()
-                    }
-                    if (!it.isDirectory)
-                        nativeLabel(it.length().readableSize())
+            isPadding = false
+
+            horizontalLayout(false) {
+                setWidthFull()
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.END
+                style.set("flex-wrap", "wrap")
+                textField("Filter") {
+                    style.set("flex", "1 1 200px")
+                    placeholder = "Filter files/folders..."
+                    isClearButtonVisible = true
+                    valueChangeMode = ValueChangeMode.LAZY
+                    addValueChangeListener { provider.setFilter(it.value) }
+                }
+                button("Done") {
+                    onClick { close() }
                 }
             }
-            addSelectionListener {
-                selected = it.allSelectedItems
+
+            val grid = FileTreeGrid(
+                dataProvider = provider,
+                multiSelect = allowMultiple,
+                showModifiedColumn = false,
+            )
+            grid.addSelectionListener { event ->
+                selected = event.allSelectedItems.mapNotNull { it.localFile }.toSet()
             }
+            add(grid)
         }
     }
 

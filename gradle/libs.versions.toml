@@ -21,7 +21,6 @@ jsoup = { module = "org.jsoup:jsoup", version = "1.24.1" }
 
 vaadin-core = { module = "com.vaadin:vaadin-core", version.ref = "vaadin" }
 vaadin-dev = { module = "com.vaadin:vaadin-dev", version.ref = "vaadin" }
-vaadin-filesystemdataprovider = { module = "org.vaadin.filesystemdataprovider:filesystemdataprovider", version = "4.0.0" }
 vaadin-boot = { module = "com.github.mvysny.vaadin-boot:vaadin-boot", version = "13.8" }
 karibu-dsl = { module = "com.github.mvysny.karibudsl:karibu-dsl-v23", version.ref = "karibu-dsl" }
 karibu-testing = { module = "com.github.mvysny.kaributesting:karibu-testing-v24", version = "2.7.3" }

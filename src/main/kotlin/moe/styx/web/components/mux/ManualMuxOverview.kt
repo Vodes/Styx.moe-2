@@ -5,6 +5,7 @@ import com.github.mvysny.kaributools.Badge
 import com.github.mvysny.kaributools.BadgeVariant
 import com.vaadin.flow.component.AttachEvent
 import com.vaadin.flow.component.DetachEvent
+import com.vaadin.flow.component.UI
 import com.vaadin.flow.component.button.Button
 import com.vaadin.flow.component.button.ButtonVariant
 import com.vaadin.flow.component.checkbox.Checkbox
@@ -23,6 +24,7 @@ import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.component.textfield.TextArea
 import com.vaadin.flow.component.textfield.TextField
 import com.vaadin.flow.data.value.ValueChangeMode
+import com.vaadin.flow.router.QueryParameters
 import com.vaadin.flow.theme.lumo.LumoUtility
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,6 +102,7 @@ class ManualMuxOverview(
     private lateinit var executionSection: VerticalLayout
     private lateinit var jobStatusBadge: Badge
     private lateinit var importOutputsButton: Button
+    private lateinit var openFilesAfterMuxButton: Button
     private lateinit var jobProgressLabel: Span
     private lateinit var jobProgressBar: ProgressBar
     private lateinit var episodeProgressGrid: Grid<EpisodeRunState>
@@ -112,7 +115,17 @@ class ManualMuxOverview(
             maxWidth = "1400px"
             addClassNames(LumoUtility.Gap.MEDIUM)
 
-            h2("Manual Muxing (muxtools-styx)")
+            horizontalLayout(false) {
+                setWidthFull()
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+                h2("Manual Muxing (muxtools-styx)") { addClassNames(LumoUtility.Margin.NONE) }
+                button("File Manager", LineAwesomeIcon.FOLDER_OPEN_SOLID.create()) {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY)
+                    setTooltipText("Open server file manager to clean up or organize folders")
+                    onClick { openFileManager() }
+                }
+            }
             span("Select two folders, two files, or a single folder/file to preview and run muxtools-styx operations directly on server files without modifying the Styx database.") {
                 addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL)
             }
@@ -461,6 +474,11 @@ class ManualMuxOverview(
                         addThemeVariants(ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL)
                         isVisible = false
                         onClick { openImportOutputs() }
+                    }
+                    openFilesAfterMuxButton = button("Clean Up in File Manager", LineAwesomeIcon.FOLDER_OPEN_SOLID.create()) {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL)
+                        isVisible = false
+                        onClick { openFileManager() }
                     }
                 }
                 jobProgressLabel = span("") { addClassNames(LumoUtility.FontSize.SMALL) }
@@ -834,11 +852,23 @@ class ManualMuxOverview(
         }
     }
 
+    private fun openFileManager() {
+        val candidatePath = targetField.value?.trim()?.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.absolutePath ?: it }
+            ?: outDirField.value?.trim()?.takeIf { it.isNotBlank() }?.let { File(it).parentFile?.absolutePath ?: it }
+            ?: lastJobOutputs.firstOrNull()?.let { File(it).parentFile?.absolutePath }
+        if (candidatePath != null) {
+            UI.getCurrent().navigate("files", QueryParameters.of("path", candidatePath))
+        } else {
+            UI.getCurrent().navigate("files")
+        }
+    }
+
     internal fun renderJobSnapshot(snap: MuxJobSnapshot) {
         executionSection.isVisible = true
         lastJobOutputs = snap.outputs
         importOutputsButton.isVisible = snap.status == MuxJobStatus.COMPLETED && snap.outputs.isNotEmpty()
         importOutputsButton.text = associatedMedia?.let { "Import Outputs to ${it.name}" } ?: "Import Outputs..."
+        openFilesAfterMuxButton.isVisible = snap.status == MuxJobStatus.COMPLETED
 
         val jobOrStatusChanged = lastRenderedJobId != snap.id || lastRenderedStatus != snap.status
         if (jobOrStatusChanged && snap.status == MuxJobStatus.RUNNING) {

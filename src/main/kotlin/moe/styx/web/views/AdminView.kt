@@ -18,6 +18,7 @@ import moe.styx.web.components.misc.showVotingListing
 import moe.styx.web.components.noAccess
 import moe.styx.web.components.user.userListing
 import moe.styx.web.layout.MainLayout
+import moe.styx.web.views.sub.FileManagerView
 import moe.styx.web.views.sub.MuxView
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
@@ -103,6 +104,11 @@ class AdminView : KComposite(), HasUrlParameter<String> {
                         button("Manual Muxing") {
                             onClick {
                                 navigateTo(MuxView::class)
+                            }
+                        }
+                        button("File Manager") {
+                            onClick {
+                                navigateTo(FileManagerView::class)
                             }
                         }
                     }

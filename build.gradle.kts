@@ -37,7 +37,6 @@ dependencies {
         implementation(libs.vaadin.dev)
     }
     implementation(libs.vaadin.boot)
-    implementation(libs.vaadin.filesystemdataprovider)
     implementation(libs.karibu.dsl)
     implementation(libs.lineawesome)
 
