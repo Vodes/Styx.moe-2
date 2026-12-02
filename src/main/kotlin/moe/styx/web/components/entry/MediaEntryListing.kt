@@ -16,8 +16,8 @@ import moe.styx.common.extension.readableSize
 import moe.styx.common.extension.toBoolean
 import moe.styx.db.tables.ImageTable
 import moe.styx.db.tables.MediaEntryTable
-import moe.styx.downloader.utils.inspectMedia
 import moe.styx.downloader.utils.Log
+import moe.styx.downloader.utils.inspectMedia
 import moe.styx.web.createComponent
 import moe.styx.web.data.sendDiscordHookEmbed
 import moe.styx.web.dbClient

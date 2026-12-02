@@ -31,12 +31,10 @@ class MediaView : KComposite(), HasDynamicTitle, HasUrlParameter<String> {
         }
     }
 
-    override fun getPageTitle(): String {
-        return if (media == null)
-            "Create new Media - Styx"
-        else
-            "Editing ${media!!.name} - Styx"
-    }
+    override fun getPageTitle(): String = if (media == null)
+        "Create new Media - Styx"
+    else
+        "Editing ${media!!.name} - Styx"
 
     override fun setParameter(event: BeforeEvent?, @OptionalParameter mediaID: String?) {
         if (mediaID != null)

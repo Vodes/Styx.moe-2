@@ -43,7 +43,9 @@ fun sendDiscordHookEmbed(title: String, description: String, imageURL: String): 
         val content = DiscordContent(
             embeds = listOf(
                 DiscordEmbed(
-                    title, description, DiscordThumbnail(imageURL)
+                    title,
+                    description,
+                    DiscordThumbnail(imageURL)
                 )
             )
         )

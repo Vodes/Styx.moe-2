@@ -83,8 +83,7 @@ class ImageDialog(val media: Media, val thumbnail: Boolean, val onClose: (Image?
                             }
                             val data = runBlocking { anilistClient.fetchMediaByID(id).data }
                             val imageURL = if (thumbnail) data?.coverImageURL() else data?.bannerImage
-                            if (imageURL.isNullOrBlank()
-                            ) {
+                            if (imageURL.isNullOrBlank()) {
                                 topNotification("Could not fetch images for this ID!")
                                 return@onClick
                             }
@@ -134,10 +133,12 @@ class TMDBImageDialog(val id: Int, val tv: Boolean, val thumbnail: Boolean, val 
             val result = tmdbImageQuery(this@TMDBImageDialog.id, tv)
             if (result != null) {
                 (if (thumbnail) result.posters else result.backdrops).sortedByDescending { it.voteCount }.forEach {
-                    add(imagePreview(it) {
-                        selected = downloadImageForStyx(it.getURL(), thumbnail)
-                        close()
-                    })
+                    add(
+                        imagePreview(it) {
+                            selected = downloadImageForStyx(it.getURL(), thumbnail)
+                            close()
+                        }
+                    )
                 }
             } else {
                 h3("Could not resolve tmdb images.")
@@ -165,7 +166,7 @@ fun imagePreview(img: TmdbImage, onSelect: () -> Unit) = createComponent {
             setHeightFull()
             flexDirection = FlexLayout.FlexDirection.COLUMN
             var innerHtml = "Language: ${img.languageCode?.uppercase() ?: "Unknown"}<br>Votes: ${img.voteCount}" +
-                    "<br>Average Vote: ${img.voteAverage}<br>Resolution: ${img.width}x${img.height}"
+                "<br>Average Vote: ${img.voteAverage}<br>Resolution: ${img.width}x${img.height}"
             if (!thumb)
                 innerHtml = innerHtml.replace("<br>", " — ")
             htmlSpan(innerHtml)

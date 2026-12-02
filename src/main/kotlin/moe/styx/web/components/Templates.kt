@@ -120,7 +120,11 @@ private fun tokenGroupTemplatePresets(m: Media): List<TokenGroupTemplatePreset> 
         TokenGroupTemplatePreset(
             "Single-Audio",
             listOf(
-                TokenGroup(tokens = listOf("Multi-Audio", "MULTI.(AAC|DDP)", "Dual-Audio", "DUAL.(AAC|DDP)"), method = TokenMatchMethod.REGEX, matchType = TokenMatchType.NONE)
+                TokenGroup(
+                    tokens = listOf("Multi-Audio", "MULTI.(AAC|DDP)", "Dual-Audio", "DUAL.(AAC|DDP)"),
+                    method = TokenMatchMethod.REGEX,
+                    matchType = TokenMatchType.NONE
+                )
             )
         )
     )
@@ -131,9 +135,7 @@ private fun tokenGroupTemplatePresets(m: Media): List<TokenGroupTemplatePreset> 
     return defaults + configured
 }
 
-private fun List<TokenGroup>.deepCopy(): List<TokenGroup> {
-    return map { it.copy(tokens = it.tokens.toList()) }
-}
+private fun List<TokenGroup>.deepCopy(): List<TokenGroup> = map { it.copy(tokens = it.tokens.toList()) }
 
 private fun regexTitleToken(title: String): String {
     val normalized = title

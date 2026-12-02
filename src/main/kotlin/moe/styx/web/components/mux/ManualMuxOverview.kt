@@ -126,7 +126,9 @@ class ManualMuxOverview(
                     onClick { openFileManager() }
                 }
             }
-            span("Select two folders, two files, or a single folder/file to preview and run muxtools-styx operations directly on server files without modifying the Styx database.") {
+            span(
+                "Select two folders, two files, or a single folder/file to preview and run muxtools-styx operations directly on server files without modifying the Styx database."
+            ) {
                 addClassNames(LumoUtility.TextColor.SECONDARY, LumoUtility.FontSize.SMALL)
             }
 
@@ -167,7 +169,13 @@ class ManualMuxOverview(
 
             verticalLayout(false) {
                 setWidthFull()
-                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+                addClassNames(
+                    LumoUtility.Padding.MEDIUM,
+                    LumoUtility.Border.ALL,
+                    LumoUtility.BorderColor.CONTRAST_20,
+                    LumoUtility.BorderRadius.MEDIUM,
+                    LumoUtility.Gap.SMALL
+                )
 
                 horizontalLayout(false) {
                     setWidthFull()
@@ -258,14 +266,22 @@ class ManualMuxOverview(
 
             verticalLayout(false) {
                 setWidthFull()
-                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+                addClassNames(
+                    LumoUtility.Padding.MEDIUM,
+                    LumoUtility.Border.ALL,
+                    LumoUtility.BorderColor.CONTRAST_20,
+                    LumoUtility.BorderRadius.MEDIUM,
+                    LumoUtility.Gap.SMALL
+                )
 
                 h4("Output & Matching")
                 horizontalLayout(false) {
                     defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
                     style.set("flex-wrap", "wrap")
                     inPlaceCheckbox = checkBox("In-place metadata edit") {
-                        setTooltipText("Edit MKV tags/track names in place via mkvpropedit (requires no donor and only Fix tagging / Normalize track names)")
+                        setTooltipText(
+                            "Edit MKV tags/track names in place via mkvpropedit (requires no donor and only Fix tagging / Normalize track names)"
+                        )
                         addValueChangeListener {
                             updateOutputControls()
                             markPreviewStale()
@@ -306,7 +322,9 @@ class ManualMuxOverview(
                         width = "420px"
                         value = $$"$show$ - S01E$ep$ (CR WEB-DL $res$ $aformat_ja$) [Styx]"
                         valueChangeMode = ValueChangeMode.LAZY
-                        setTooltipText($$"Supports muxtools tokens such as $show$, $ep$, $res$, $aformat_ja$, $aformat$, $vcodec$, $depth$. $crc32$ is unsupported.")
+                        setTooltipText(
+                            $$"Supports muxtools tokens such as $show$, $ep$, $res$, $aformat_ja$, $aformat$, $vcodec$, $depth$. $crc32$ is unsupported."
+                        )
                         addValueChangeListener { markPreviewStale() }
                     }
                     mkvTitleField = textField("MKV Title Template") {
@@ -378,7 +396,9 @@ class ManualMuxOverview(
                         addValueChangeListener { markPreviewStale() }
                     }
                     ignoreSeasonCheckbox = checkBox("Ignore season") {
-                        setTooltipText("Match target and donor by episode number only, ignoring season tags (multi-season duplicates still fail safely)")
+                        setTooltipText(
+                            "Match target and donor by episode number only, ignoring season tags (multi-season duplicates still fail safely)"
+                        )
                         addValueChangeListener {
                             syncSeasonControls()
                             markPreviewStale()
@@ -447,7 +467,13 @@ class ManualMuxOverview(
 
             verticalLayout(false) {
                 setWidthFull()
-                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+                addClassNames(
+                    LumoUtility.Padding.MEDIUM,
+                    LumoUtility.Border.ALL,
+                    LumoUtility.BorderColor.CONTRAST_20,
+                    LumoUtility.BorderRadius.MEDIUM,
+                    LumoUtility.Gap.SMALL
+                )
                 previewDetails = details {
                     setWidthFull()
                     summary = H3("Dry-Run Preview").apply {
@@ -462,7 +488,13 @@ class ManualMuxOverview(
             executionSection = verticalLayout(false) {
                 setWidthFull()
                 isVisible = false
-                addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+                addClassNames(
+                    LumoUtility.Padding.MEDIUM,
+                    LumoUtility.Border.ALL,
+                    LumoUtility.BorderColor.CONTRAST_20,
+                    LumoUtility.BorderRadius.MEDIUM,
+                    LumoUtility.Gap.SMALL
+                )
 
                 horizontalLayout(false) {
                     defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER

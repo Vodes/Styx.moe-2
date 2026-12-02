@@ -40,7 +40,7 @@ class MediaSelectionField(title: String, private var selected: String, onSelect:
                             MediaTable.query { selectAll().where { GUID eq value }.toList() }.firstOrNull()?.name ?: "No media found."
                         }
                     }
-                    tooltip.isOpened = !tooltip.isOpened;
+                    tooltip.isOpened = !tooltip.isOpened
                 }
             }
             iconButton(LineAwesomeIcon.SEARCH_SOLID.create()) {
@@ -53,8 +53,12 @@ class MediaSelectionField(title: String, private var selected: String, onSelect:
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).mediaSelection(
-    title: String, selected: String, onSelect: (String) -> Unit, exclude: String? = null,
+    title: String,
+    selected: String,
+    onSelect: (String) -> Unit,
+    exclude: String? = null,
     block: (@VaadinDsl MediaSelectionField).() -> Unit = {}
 ) = init(
-    MediaSelectionField(title, selected, onSelect, exclude), block
+    MediaSelectionField(title, selected, onSelect, exclude),
+    block
 )

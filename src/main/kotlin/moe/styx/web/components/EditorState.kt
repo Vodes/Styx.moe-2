@@ -5,9 +5,7 @@ interface EditorState<T> {
 
     fun replace(newValue: T): T
 
-    fun update(transform: (T) -> T): T {
-        return replace(transform(current()))
-    }
+    fun update(transform: (T) -> T): T = replace(transform(current()))
 }
 
 class LocalEditorState<T>(
@@ -16,9 +14,7 @@ class LocalEditorState<T>(
 ) : EditorState<T> {
     private var value: T = initialValue
 
-    override fun current(): T {
-        return value
-    }
+    override fun current(): T = value
 
     override fun replace(newValue: T): T {
         value = newValue
@@ -31,15 +27,9 @@ private class DelegatingEditorState<T>(
     private val currentProvider: () -> T,
     private val replaceValue: (T) -> T
 ) : EditorState<T> {
-    override fun current(): T {
-        return currentProvider()
-    }
+    override fun current(): T = currentProvider()
 
-    override fun replace(newValue: T): T {
-        return replaceValue(newValue)
-    }
+    override fun replace(newValue: T): T = replaceValue(newValue)
 }
 
-fun <T> delegatingEditorState(current: () -> T, replace: (T) -> T): EditorState<T> {
-    return DelegatingEditorState(current, replace)
-}
+fun <T> delegatingEditorState(current: () -> T, replace: (T) -> T): EditorState<T> = DelegatingEditorState(current, replace)

@@ -30,7 +30,9 @@ class MergeDialog(private val target: Media, private val donor: Media? = null) :
         verticalLayout {
             setSizeFull()
             h2("Merge media into ${target.name}")
-            p("The donor media row is deleted after merging, so media-level favourites, preferences, schedules and downloader configuration for the donor will be removed by database cascade.")
+            p(
+                "The donor media row is deleted after merging, so media-level favourites, preferences, schedules and downloader configuration for the donor will be removed by database cascade."
+            )
 
             button("Select donor media") {
                 onClick {
@@ -47,12 +49,16 @@ class MergeDialog(private val target: Media, private val donor: Media? = null) :
                 val donorEntries = dbClient.transaction { entriesFor(selectedDonor) }.sortedByEpisode()
                 val episodeOffset = targetEntries.size
                 h3("Preview")
-                p("${selectedDonor.name}: ${donorEntries.size} episodes will become episodes ${episodeOffset + 1}-${episodeOffset + donorEntries.size}.")
+                p(
+                    "${selectedDonor.name}: ${donorEntries.size} episodes will become episodes ${episodeOffset + 1}-${episodeOffset + donorEntries.size}."
+                )
                 grid<MergePreview> {
                     setWidthFull()
-                    setItems(donorEntries.map { entry ->
-                        MergePreview(entry.entryNumber, offsetEpisode(entry.entryNumber, episodeOffset) ?: "Invalid")
-                    })
+                    setItems(
+                        donorEntries.map { entry ->
+                            MergePreview(entry.entryNumber, offsetEpisode(entry.entryNumber, episodeOffset) ?: "Invalid")
+                        }
+                    )
                     columnFor(MergePreview::from) { setHeader("Donor episode") }
                     columnFor(MergePreview::to) { setHeader("Merged episode") }
                 }

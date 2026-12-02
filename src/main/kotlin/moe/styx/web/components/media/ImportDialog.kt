@@ -109,8 +109,10 @@ class ImportDialog(val media: Media, initialSelection: Set<File> = emptySet()) :
                         val entry =
                             existingEntry?.copy(filePath = combo.file.absolutePath, fileSize = combo.file.length(), originalName = combo.file.name)
                                 ?: MediaEntry(
-                                    newGUID(), media.GUID, time, combo.episode, null, null, null, null, null, combo.file
-                                        .absolutePath, combo.file.length(), combo.file.name
+                                    newGUID(), media.GUID, time, combo.episode, null, null, null, null, null,
+                                    combo.file
+                                        .absolutePath,
+                                    combo.file.length(), combo.file.name
                                 )
                         if (existingEntry == null)
                             newEntries++

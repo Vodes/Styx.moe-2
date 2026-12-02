@@ -105,10 +105,12 @@ class TMDBMetaDialog(val media: Media) : Dialog() {
                         nameDE = nameDE.ifBlank { entry.nameDE },
                         synopsisEN = epMetaEN.overview.ifBlank { entry.synopsisEN },
                         synopsisDE = (epMetaDE?.overview ?: "").ifBlank { entry.synopsisDE },
-                        timestamp = (if (useReleaseDatesCheckbx.value && !epMetaEN.airDate.isNullOrBlank())
-                            epMetaEN.parseDateUnix()
-                        else
-                            entry.timestamp).also { dates.add(it) }
+                        timestamp = (
+                            if (useReleaseDatesCheckbx.value && !epMetaEN.airDate.isNullOrBlank())
+                                epMetaEN.parseDateUnix()
+                            else
+                                entry.timestamp
+                            ).also { dates.add(it) }
                     )
                     MediaEntryTable.upsertItem(newEntry)
                 }
@@ -121,7 +123,6 @@ class TMDBMetaDialog(val media: Media) : Dialog() {
         launchGlobal { dbClient.asyncTransaction { ChangesTable.setToNow(true, true) } }
     }
 }
-
 
 fun episodeMetaview(entry: MediaEntry, index: Int, epMetaEN: TmdbEpisode?, epMetaDE: TmdbEpisode?) = createComponent {
     verticalLayout(false) {
@@ -142,7 +143,6 @@ fun episodeMetaview(entry: MediaEntry, index: Int, epMetaEN: TmdbEpisode?, epMet
                     details("Summary EN") { nativeLabel(epMetaEN.overview) }
                 if (!epMetaDE?.overview.isNullOrBlank())
                     details("Summary DE") { nativeLabel(epMetaDE!!.overview) }
-
             }
         }
     }

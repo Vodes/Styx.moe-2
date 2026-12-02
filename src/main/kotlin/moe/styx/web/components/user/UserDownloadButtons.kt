@@ -101,7 +101,9 @@ class UserAndroidDownloadButtons : KComposite() {
                 verticalLayout(padding = false, spacing = false) {
                     htmlSpan("If you don't know what to pick here or don't care about filesize just go with <b>Universal</b>.")
                     htmlSpan("Chances are that if you have a modern device <b>ARM-64</b> will be what you want.")
-                    htmlSpan("ARMv7 and X86 Builds are not available anymore because the demand for that is quite low and <b>Universal</b> will still work.")
+                    htmlSpan(
+                        "ARMv7 and X86 Builds are not available anymore because the demand for that is quite low and <b>Universal</b> will still work."
+                    )
                     htmlSpan("<b>TV-Boxes will need the universal ones!</b>")
                 }
             }
@@ -133,8 +135,12 @@ class UserIosDownloadButtons : KComposite() {
                 }
                 verticalLayout(padding = false, spacing = false) {
                     htmlSpan("This is an unsigned ipa file for self-signing and sideloading purposes.")
-                    htmlSpan("There are many ways to do so, notably <a href='https://altstore.io'>Altstore</a>, <a href='https://sideloadly.io'>Sideloadly</a> or <a href='https://sidestore.io'>Sidestore</a>.")
-                    htmlSpan("I myself tested it out with <b>Sidestore</b> and would also probably recommend that as it only requires a PC at initial setup.")
+                    htmlSpan(
+                        "There are many ways to do so, notably <a href='https://altstore.io'>Altstore</a>, <a href='https://sideloadly.io'>Sideloadly</a> or <a href='https://sidestore.io'>Sidestore</a>."
+                    )
+                    htmlSpan(
+                        "I myself tested it out with <b>Sidestore</b> and would also probably recommend that as it only requires a PC at initial setup."
+                    )
                     htmlSpan("If you want this to be easier, you can sponsor me the 100€ yearly Apple App Dev license.")
                 }
             }
@@ -142,27 +148,28 @@ class UserIosDownloadButtons : KComposite() {
     }
 }
 
-private fun File.streamResource(): StreamResource {
-    return StreamResource(this.name, this::inputStream)
-}
+private fun File.streamResource(): StreamResource = StreamResource(this.name, this::inputStream)
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).userDesktopDownloadButtons(
     block: (@VaadinDsl UserDesktopDownloadButtons).() -> Unit = {}
 ) = init(
-    UserDesktopDownloadButtons(), block
+    UserDesktopDownloadButtons(),
+    block
 )
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).userAndroidDownloadButtons(
     block: (@VaadinDsl UserAndroidDownloadButtons).() -> Unit = {}
 ) = init(
-    UserAndroidDownloadButtons(), block
+    UserAndroidDownloadButtons(),
+    block
 )
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).userIOSDownloadButtons(
     block: (@VaadinDsl UserIosDownloadButtons).() -> Unit = {}
 ) = init(
-    UserIosDownloadButtons(), block
+    UserIosDownloadButtons(),
+    block
 )

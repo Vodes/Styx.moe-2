@@ -204,5 +204,6 @@ fun (@VaadinDsl HasComponents).entryOverview(
     media: Media,
     block: (@VaadinDsl EntryOverview).() -> Unit = {}
 ) = init(
-    EntryOverview(mediaEntry, media), block
+    EntryOverview(mediaEntry, media),
+    block
 )

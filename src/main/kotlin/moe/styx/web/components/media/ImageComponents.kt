@@ -89,5 +89,4 @@ class ThumbnailComponent(private val mediaState: EditorState<Media>) : KComposit
         thumbImg.src = currentThumbnail?.getURL() ?: thumbFallback
         bannerImg.src = currentBanner?.getURL() ?: bannerFallback
     }
-
 }

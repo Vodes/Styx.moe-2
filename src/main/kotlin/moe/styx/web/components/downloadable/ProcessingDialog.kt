@@ -2,8 +2,8 @@ package moe.styx.web.components.downloadable
 
 import com.github.mvysny.karibudsl.v10.*
 import com.vaadin.flow.component.DetachEvent
-import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.component.checkbox.Checkbox
+import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.data.value.ValueChangeMode
 import moe.styx.common.data.ProcessingOptions
 import moe.styx.web.components.LocalEditorState
@@ -39,7 +39,9 @@ class ProcessingDialog(options: ProcessingOptions, val onClose: (ProcessingOptio
                 value = options.keepAudioOfPrevious
                 setTooltipText("Append every audio track from the previous file")
                 addValueChangeListener {
-                    updateOptions { options -> options.copy(keepAudioOfPrevious = it.value, fillAudioOfPrevious = if (it.value) false else options.fillAudioOfPrevious) }
+                    updateOptions { options ->
+                        options.copy(keepAudioOfPrevious = it.value, fillAudioOfPrevious = if (it.value) false else options.fillAudioOfPrevious)
+                    }
                     if (it.value) fillAudioField.value = false
                 }
             }
@@ -47,7 +49,9 @@ class ProcessingDialog(options: ProcessingOptions, val onClose: (ProcessingOptio
                 value = options.fillAudioOfPrevious && !options.keepAudioOfPrevious
                 setTooltipText("Add missing donor audio languages and their matching signs/forced subtitles")
                 addValueChangeListener {
-                    updateOptions { options -> options.copy(fillAudioOfPrevious = it.value, keepAudioOfPrevious = if (it.value) false else options.keepAudioOfPrevious) }
+                    updateOptions { options ->
+                        options.copy(fillAudioOfPrevious = it.value, keepAudioOfPrevious = if (it.value) false else options.keepAudioOfPrevious)
+                    }
                     if (it.value) keepAudioField.value = false
                 }
             }

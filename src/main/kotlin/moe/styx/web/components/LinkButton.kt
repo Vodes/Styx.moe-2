@@ -59,5 +59,6 @@ fun (@VaadinDsl HasComponents).linkButton(
     target: AnchorTarget = AnchorTarget.BLANK,
     block: (@VaadinDsl LinkButton).() -> Unit = {}
 ) = init(
-    LinkButton.withHref(href, text, icon, target), block
+    LinkButton.withHref(href, text, icon, target),
+    block
 )

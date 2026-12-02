@@ -9,11 +9,11 @@ import com.vaadin.flow.component.select.Select
 import com.vaadin.flow.component.textfield.TextArea
 import com.vaadin.flow.data.value.ValueChangeMode
 import com.vaadin.flow.theme.lumo.LumoUtility
+import moe.styx.common.data.Media
 import moe.styx.common.data.TokenGroup
 import moe.styx.common.data.TokenMatchMethod
 import moe.styx.common.data.TokenMatchType
 import moe.styx.common.data.TokenTarget
-import moe.styx.common.data.Media
 import moe.styx.web.components.addTokenGroupTemplateMenu
 import moe.styx.web.createComponent
 import org.vaadin.lineawesome.LineAwesomeIcon
@@ -183,9 +183,7 @@ class TokenGroupsComponent(
         )
     }
 
-    private fun parseTokens(input: String): List<String> {
-        return input.lines().map { it.trim() }.filter { it.isNotBlank() }
-    }
+    private fun parseTokens(input: String): List<String> = input.lines().map { it.trim() }.filter { it.isNotBlank() }
 
     private fun validateTokens(group: TokenGroup, field: TextArea) {
         val invalidRegex = group.method == TokenMatchMethod.REGEX && group.tokens.any {
@@ -220,5 +218,6 @@ fun (@VaadinDsl HasComponents).tokenGroupsComponent(
     onUpdate: (List<TokenGroup>) -> Unit,
     block: (@VaadinDsl TokenGroupsComponent).() -> Unit = {}
 ) = init(
-    TokenGroupsComponent(media, tokenGroups, onUpdate), block
+    TokenGroupsComponent(media, tokenGroups, onUpdate),
+    block
 )

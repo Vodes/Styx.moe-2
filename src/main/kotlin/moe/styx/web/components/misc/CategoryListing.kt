@@ -67,7 +67,6 @@ class CategoryDialog(private var initial: Category? = null, private val categori
     private fun currentCategory() = categoryState.current()
     private fun updateCategory(update: (Category) -> Category) = categoryState.update(update)
 
-
     init {
         val category = currentCategory()
         setWidthFull()

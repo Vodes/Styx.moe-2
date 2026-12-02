@@ -134,7 +134,9 @@ class UserView : KComposite() {
                         Clipboard.onClick(this).writeText(tempURL)
                     }
                 }
-                htmlSpan("This Link is only valid until the first time opened and only for 24 hours.<br>Make sure to not accidentally open it here if you want it elsewhere.")
+                htmlSpan(
+                    "This Link is only valid until the first time opened and only for 24 hours.<br>Make sure to not accidentally open it here if you want it elsewhere."
+                )
                 htmlSpan("<b>You can leave out the <i>'https://'</i> if you're typing this out manually.</b>")
             }
         }

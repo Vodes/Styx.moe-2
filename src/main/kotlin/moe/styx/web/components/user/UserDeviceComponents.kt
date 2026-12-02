@@ -37,32 +37,30 @@ class DeviceListView(private val user: User, private val readonly: Boolean = fal
         }
     }
 
-    private fun getNewDevDevice(): Device {
-        return Device(
-            newGUID(),
-            user.GUID,
-            "DEV",
-            DeviceInfo(
-                "Unknown",
-                null,
-                null,
-                null,
-                null,
-                "null",
-                null,
-                null,
-                null,
-                ""
-            ),
-            0L,
-            newGUID(),
-            newGUID(),
-            newGUID(),
-            currentUnixSeconds(),
-            currentUnixSeconds(),
-            1
-        )
-    }
+    private fun getNewDevDevice(): Device = Device(
+        newGUID(),
+        user.GUID,
+        "DEV",
+        DeviceInfo(
+            "Unknown",
+            null,
+            null,
+            null,
+            null,
+            "null",
+            null,
+            null,
+            null,
+            ""
+        ),
+        0L,
+        newGUID(),
+        newGUID(),
+        newGUID(),
+        currentUnixSeconds(),
+        currentUnixSeconds(),
+        1
+    )
 
     private fun updateList() {
         val devices = dbClient.transaction { DeviceTable.query { selectAll().where { userID eq user.GUID }.toList() } }
@@ -92,7 +90,6 @@ class DeviceListView(private val user: User, private val readonly: Boolean = fal
                 }
             }
         }
-
 
         deviceLayout.replaceAll {
             if (devices.none { !it.isDevDevice.toBoolean() }) {
@@ -163,5 +160,6 @@ fun (@VaadinDsl HasComponents).deviceListView(
     readonly: Boolean = false,
     block: (@VaadinDsl DeviceListView).() -> Unit = {}
 ) = init(
-    DeviceListView(user, readonly), block
+    DeviceListView(user, readonly),
+    block
 )

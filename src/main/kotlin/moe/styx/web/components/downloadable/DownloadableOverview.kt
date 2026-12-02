@@ -111,8 +111,8 @@ class DownloadableOverview(var target: DownloaderTarget, val media: Media) : KCo
 
                         val num = tabSheet?.selectedTab?.label?.toIntOrNull() ?: return@onClick
                         val option = target.options[num]
-                        if (option.source in listOf(SourceType.LOCAL, SourceType.XDCC)
-                            || (option.source in listOf(SourceType.TORRENT, SourceType.FTP, SourceType.USENET) && option.sourcePath.isNullOrBlank())
+                        if (option.source in listOf(SourceType.LOCAL, SourceType.XDCC) ||
+                            (option.source in listOf(SourceType.TORRENT, SourceType.FTP, SourceType.USENET) && option.sourcePath.isNullOrBlank())
                         ) {
                             if (option.source in listOf(SourceType.LOCAL, SourceType.XDCC))
                                 ParsingDialog("", false, true, target).open()
@@ -185,16 +185,18 @@ class DownloadableOverview(var target: DownloaderTarget, val media: Media) : KCo
                 }
                 target.options.forEachIndexed { index, option ->
                     tab(option.priority.toString()) {
-                        dlOpComponent(media, delegatingEditorState(
-                            current = { target.options[index] },
-                            replace = {
-                                target.options[index] = it
-                                it
-                            }
-                        ))
+                        dlOpComponent(
+                            media,
+                            delegatingEditorState(
+                                current = { target.options[index] },
+                                replace = {
+                                    target.options[index] = it
+                                    it
+                                }
+                            )
+                        )
                     }
                 }
             }.also { tabSheet = it }
     }
-
 }

@@ -90,16 +90,17 @@ private fun IMapping.pointsToSameRemoteAs(other: IMapping): Boolean =
     when {
         this is TMDBMapping && other is TMDBMapping ->
             remoteID == other.remoteID &&
-                    seasonEntry == other.seasonEntry &&
-                    orderType == other.orderType &&
-                    orderID == other.orderID
+                seasonEntry == other.seasonEntry &&
+                orderType == other.orderType &&
+                orderID == other.orderID
 
         this is BasicMapping && other is BasicMapping -> remoteID == other.remoteID
+
         else -> false
     }
 
 private fun IMapping.canCoverDonorEpisodes(): Boolean =
-    matchFrom == -1.0 && matchUntil == -1.0 || matchFrom != -1.0 && matchUntil != -1.0 && matchFrom != matchUntil
+    (matchFrom == -1.0 && matchUntil == -1.0) || (matchFrom != -1.0 && matchUntil != -1.0 && matchFrom != matchUntil)
 
 private fun IMapping.extendRangeTo(episodeCount: Int) {
     if (matchFrom != -1.0 && matchUntil != -1.0 && matchFrom != matchUntil)

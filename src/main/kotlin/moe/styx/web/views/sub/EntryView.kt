@@ -38,12 +38,10 @@ class EntryView : KComposite(), HasDynamicTitle, HasUrlParameter<String> {
         }
     }
 
-    override fun getPageTitle(): String {
-        return if (entry == null || media == null)
-            "Create new Entry - Styx"
-        else
-            "Editing ${media!!.name} - ${entry!!.entryNumber} - Styx"
-    }
+    override fun getPageTitle(): String = if (entry == null || media == null)
+        "Create new Entry - Styx"
+    else
+        "Editing ${media!!.name} - ${entry!!.entryNumber} - Styx"
 
     override fun setParameter(event: BeforeEvent, @OptionalParameter entryID: String?) {
         if (!entryID.isNullOrEmpty()) {

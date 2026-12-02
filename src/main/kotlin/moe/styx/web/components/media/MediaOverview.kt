@@ -23,9 +23,9 @@ import moe.styx.common.extension.toInt
 import moe.styx.db.tables.ChangesTable
 import moe.styx.db.tables.MediaEntryTable
 import moe.styx.db.tables.MediaTable
+import moe.styx.web.anilistClient
 import moe.styx.web.components.LocalEditorState
 import moe.styx.web.components.entry.entryListing
-import moe.styx.web.anilistClient
 import moe.styx.web.dbClient
 import moe.styx.web.newGUID
 import moe.styx.web.replaceAll
@@ -117,10 +117,13 @@ class MediaOverview(media: Media?) : KComposite() {
                         add(MappingOverview(mediaState))
                     }
                 }
-                val entryCount = dbClient.transaction { MediaEntryTable.selectAll().where { MediaEntryTable.mediaID eq mediaState.current().GUID }.count() }
+                val entryCount = dbClient.transaction {
+                    MediaEntryTable.selectAll().where { MediaEntryTable.mediaID eq mediaState.current().GUID }.count()
+                }
                 val entryTab = Tab(
                     Span("Entries").apply { addClassNames(Padding.Right.SMALL) },
-                    Badge("$entryCount").apply { addClassNames(Padding.Horizontal.SMALL) })
+                    Badge("$entryCount").apply { addClassNames(Padding.Horizontal.SMALL) }
+                )
                 entryLayout = VerticalLayout().apply {
                     setSizeFull()
                     init(entryListing(mediaState.current()))
@@ -203,5 +206,6 @@ fun (@VaadinDsl HasComponents).mediaOverview(
     media: Media? = null,
     block: (@VaadinDsl MediaOverview).() -> Unit = {}
 ) = init(
-    MediaOverview(media), block
+    MediaOverview(media),
+    block
 )

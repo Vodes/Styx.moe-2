@@ -56,37 +56,41 @@ fun userListing(readonly: Boolean = false) = createComponent {
             addColumn(LocalDateTimeRenderer(UserOnlineCombo::lastUsedDate, "yyyy-MM-dd HH:mm")).setHeader("Last Login").setFlexGrow(1)
                 .setAutoWidth(true)
                 .setSortable(true)
-            addColumn(NativeButtonRenderer({ item -> if (item.user.permissions >= 0) "Disable" else "Enable" }) {
-                if (readonly) {
-                    topNotification("You don't have the permissions to do this.")
-                    return@NativeButtonRenderer
-                }
-                dbClient.transaction {
-                    UserTable.upsertItem(it.user.copy(permissions = if (it.user.permissions >= 0) -1 else 0))
-                }
-                UI.getCurrent().page.reload()
-            }).setSortable(false).setWidth("60px").setAutoWidth(false)
-            addColumn(NativeButtonRenderer("Delete") { user ->
-                if (readonly) {
-                    topNotification("You don't have the permissions to do this.")
-                    return@NativeButtonRenderer
-                }
-                ConfirmDialog().apply {
-                    setHeader("Do you really want to delete this user?")
-                    setConfirmText("Yes")
-                    setCancelText("No")
-                    setRejectable(false)
-                    setCancelable(true)
-                    isCloseOnEsc = false
-                    addConfirmListener {
-                        dbClient.transaction {
-                            UserTable.deleteWhere { GUID eq user.GUID }
-                        }
-
-                        UI.getCurrent().page.reload()
+            addColumn(
+                NativeButtonRenderer({ item -> if (item.user.permissions >= 0) "Disable" else "Enable" }) {
+                    if (readonly) {
+                        topNotification("You don't have the permissions to do this.")
+                        return@NativeButtonRenderer
                     }
-                }.open()
-            }).setSortable(false).setWidth("60px").setAutoWidth(false)
+                    dbClient.transaction {
+                        UserTable.upsertItem(it.user.copy(permissions = if (it.user.permissions >= 0) -1 else 0))
+                    }
+                    UI.getCurrent().page.reload()
+                }
+            ).setSortable(false).setWidth("60px").setAutoWidth(false)
+            addColumn(
+                NativeButtonRenderer("Delete") { user ->
+                    if (readonly) {
+                        topNotification("You don't have the permissions to do this.")
+                        return@NativeButtonRenderer
+                    }
+                    ConfirmDialog().apply {
+                        setHeader("Do you really want to delete this user?")
+                        setConfirmText("Yes")
+                        setCancelText("No")
+                        setRejectable(false)
+                        setCancelable(true)
+                        isCloseOnEsc = false
+                        addConfirmListener {
+                            dbClient.transaction {
+                                UserTable.deleteWhere { GUID eq user.GUID }
+                            }
+
+                            UI.getCurrent().page.reload()
+                        }
+                    }.open()
+                }
+            ).setSortable(false).setWidth("60px").setAutoWidth(false)
         }
     }
 }

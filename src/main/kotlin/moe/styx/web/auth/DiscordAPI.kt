@@ -31,13 +31,16 @@ object DiscordAPI {
         if (code.isBlank())
             return@runBlocking null
 
-        val response = httpClient.submitForm("https://discord.com/api/oauth2/token", formParameters = parameters {
-            append("grant_type", "authorization_code")
-            append("client_id", UnifiedConfig.current.discord.discordClientID())
-            append("client_secret", UnifiedConfig.current.discord.discordClientSecret())
-            append("redirect_uri", "${UnifiedConfig.current.base.siteBaseURL()}/discord/auth")
-            append("code", code)
-        }) {
+        val response = httpClient.submitForm(
+            "https://discord.com/api/oauth2/token",
+            formParameters = parameters {
+                append("grant_type", "authorization_code")
+                append("client_id", UnifiedConfig.current.discord.discordClientID())
+                append("client_secret", UnifiedConfig.current.discord.discordClientSecret())
+                append("redirect_uri", "${UnifiedConfig.current.base.siteBaseURL()}/discord/auth")
+                append("code", code)
+            }
+        ) {
             method = HttpMethod.Post
             contentType(ContentType.Application.FormUrlEncoded)
             accept(ContentType.Application.Json)

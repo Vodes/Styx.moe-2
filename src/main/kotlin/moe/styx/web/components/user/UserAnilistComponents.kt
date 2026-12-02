@@ -28,9 +28,13 @@ class UserAnilistComponents(private val user: User) : KComposite() {
                 return@verticalLayout
             }
             div {
-                html("Anilist connected to <a href='https://anilist.co/user/${user.anilistData!!.userID}' target='_blank'>${user.anilistData!!.userName}</a>.")
+                html(
+                    "Anilist connected to <a href='https://anilist.co/user/${user.anilistData!!.userID}' target='_blank'>${user.anilistData!!.userName}</a>."
+                )
             }
-            nativeLabel("Keep in mind that Anilist connections only last a year and they don't provide a way for developers to automatically renew it.")
+            nativeLabel(
+                "Keep in mind that Anilist connections only last a year and they don't provide a way for developers to automatically renew it."
+            )
             button("Disconnect Anilist") {
                 onClick {
                     val ui = UI.getCurrent()
@@ -59,5 +63,6 @@ fun (@VaadinDsl HasComponents).userAnilistView(
     user: User,
     block: (@VaadinDsl UserAnilistComponents).() -> Unit = {}
 ) = init(
-    UserAnilistComponents(user), block
+    UserAnilistComponents(user),
+    block
 )

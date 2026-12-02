@@ -41,8 +41,8 @@ fun FlexComponent.replaceAll(block: HasComponents.() -> Component) {
     add(block())
 }
 
-fun topNotification(text: String, millis: Int = 1200): Notification {
-    return Notification.show(text, millis, Notification.Position.TOP_CENTER).also { it.open() }
+fun topNotification(text: String, millis: Int = 1200): Notification = Notification.show(text, millis, Notification.Position.TOP_CENTER).also {
+    it.open()
 }
 
 inline fun checkAuth(
@@ -99,12 +99,14 @@ inline fun checkAuth(
 fun (@VaadinDsl HasComponents).unorderedList(
     block: (@VaadinDsl UnorderedList).() -> Unit = {}
 ) = init(
-    UnorderedList(), block
+    UnorderedList(),
+    block
 )
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).nav(
     block: (@VaadinDsl Nav).() -> Unit = {}
 ) = init(
-    Nav(), block
+    Nav(),
+    block
 )

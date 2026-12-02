@@ -5,7 +5,6 @@ import com.github.mvysny.kaributools.tooltip
 import com.vaadin.flow.component.Key
 import com.vaadin.flow.component.dialog.Dialog
 import com.vaadin.flow.theme.lumo.LumoUtility.BoxShadow
-import kotlin.time.Clock
 import moe.styx.common.config.UnifiedConfig
 import moe.styx.common.data.User
 import moe.styx.common.data.toDevice
@@ -15,6 +14,7 @@ import moe.styx.db.tables.UnregisteredDeviceTable
 import moe.styx.web.dbClient
 import moe.styx.web.topNotification
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import kotlin.time.Clock
 
 class AddDeviceDialog(val user: User, doRefresh: () -> Unit = {}) : Dialog() {
 

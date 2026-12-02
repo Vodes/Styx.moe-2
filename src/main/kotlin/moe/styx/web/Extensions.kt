@@ -33,12 +33,10 @@ fun Image.getURL(): String {
     }
 }
 
-fun ParseResult.toReadableString(): String {
-    return when (this) {
-        is ParseResult.OK -> "Would download"
-        is ParseResult.DENIED -> "Denied: ${parseFailReason.name}"
-        is ParseResult.FAILED -> "Failed: ${parseFailReason.name}"
-    }
+fun ParseResult.toReadableString(): String = when (this) {
+    is ParseResult.OK -> "Would download"
+    is ParseResult.DENIED -> "Denied: ${parseFailReason.name}"
+    is ParseResult.FAILED -> "Failed: ${parseFailReason.name}"
 }
 
 fun Image.deleteIfExists() {

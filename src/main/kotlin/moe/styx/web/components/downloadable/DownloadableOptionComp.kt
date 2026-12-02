@@ -204,24 +204,28 @@ class DLOptionComponent(
         matchingLayout.removeAll()
         val option = currentOption()
         if (option.useTokens) {
-            matchingLayout.add(createComponent {
-                tokenGroupsComponent(media, option.tokenGroups, {
-                    updateOption { option -> option.copy(tokenGroups = it) }
-                })
-            })
+            matchingLayout.add(
+                createComponent {
+                    tokenGroupsComponent(media, option.tokenGroups, {
+                        updateOption { option -> option.copy(tokenGroups = it) }
+                    })
+                }
+            )
             return
         }
 
-        matchingLayout.add(createComponent {
-            textField("File Regex") {
-                value = option.fileRegex
-                valueChangeMode = ValueChangeMode.LAZY
-                addRegexTemplateMenu(media)
-                addValueChangeListener { updateOption { option -> option.copy(fileRegex = it.value) } }
-                setWidthFull()
-                maxWidth = "600px"
+        matchingLayout.add(
+            createComponent {
+                textField("File Regex") {
+                    value = option.fileRegex
+                    valueChangeMode = ValueChangeMode.LAZY
+                    addRegexTemplateMenu(media)
+                    addValueChangeListener { updateOption { option -> option.copy(fileRegex = it.value) } }
+                    setWidthFull()
+                    maxWidth = "600px"
+                }
             }
-        })
+        )
     }
 
     private fun updateVisibility(source: SourceType) {
@@ -258,8 +262,10 @@ class DLOptionComponent(
 
 @VaadinDsl
 fun (@VaadinDsl HasComponents).dlOpComponent(
-    media: Media, optionState: EditorState<DownloadableOption>,
+    media: Media,
+    optionState: EditorState<DownloadableOption>,
     block: (@VaadinDsl DLOptionComponent).() -> Unit = {}
 ) = init(
-    DLOptionComponent(media, optionState), block
+    DLOptionComponent(media, optionState),
+    block
 )

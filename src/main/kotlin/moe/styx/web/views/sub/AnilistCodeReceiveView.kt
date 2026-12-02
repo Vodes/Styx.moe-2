@@ -110,7 +110,11 @@ class AnilistCodeReceiveView : KComposite(), BeforeEnterObserver {
                             h3("Could not fetch user via received token. Please check back with the admin.")
                         }
                     }
-                    Log.e { "Failed to fetch anilist viewer.\nException: ${viewerResponse.exception}\nErrors: ${viewerResponse.errors?.joinToString { it.toString() }}" }
+                    Log.e {
+                        "Failed to fetch anilist viewer.\nException: ${viewerResponse.exception}\nErrors: ${viewerResponse.errors?.joinToString {
+                            it.toString()
+                        }}"
+                    }
                     return@launchThreaded
                 }
                 val anilistData = AnilistData(

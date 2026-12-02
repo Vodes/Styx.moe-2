@@ -128,39 +128,43 @@ class PreviewDialog(
         matchingLayout.removeAll()
         val option = currentOption()
         if (option.useTokens) {
-            matchingLayout.add(createComponent {
-                tokenGroupsComponent(media, option.tokenGroups, {
-                    updateOption { option -> option.copy(tokenGroups = it) }
-                })
-            })
+            matchingLayout.add(
+                createComponent {
+                    tokenGroupsComponent(media, option.tokenGroups, {
+                        updateOption { option -> option.copy(tokenGroups = it) }
+                    })
+                }
+            )
             return
         }
 
-        matchingLayout.add(createComponent {
-            verticalLayout {
-                setWidthFull()
-                isPadding = false
-                textField("File Regex") {
+        matchingLayout.add(
+            createComponent {
+                verticalLayout {
                     setWidthFull()
-                    valueChangeMode = ValueChangeMode.LAZY
-                    value = option.fileRegex
-                    addRegexTemplateMenu(media)
-                    addValueChangeListener {
-                        updateOption { option -> option.copy(fileRegex = it.value) }
-                    }
-                }
-                if (isRSS)
-                    textField("RSS Regex") {
+                    isPadding = false
+                    textField("File Regex") {
                         setWidthFull()
                         valueChangeMode = ValueChangeMode.LAZY
-                        value = option.rssRegex ?: ""
-                        addRegexTemplateMenu(media, true)
+                        value = option.fileRegex
+                        addRegexTemplateMenu(media)
                         addValueChangeListener {
-                            updateOption { option -> option.copy(rssRegex = it.value) }
+                            updateOption { option -> option.copy(fileRegex = it.value) }
                         }
                     }
+                    if (isRSS)
+                        textField("RSS Regex") {
+                            setWidthFull()
+                            valueChangeMode = ValueChangeMode.LAZY
+                            value = option.rssRegex ?: ""
+                            addRegexTemplateMenu(media, true)
+                            addValueChangeListener {
+                                updateOption { option -> option.copy(rssRegex = it.value) }
+                            }
+                        }
+                }
             }
-        })
+        )
     }
 
     private fun updateResults() {
@@ -306,16 +310,12 @@ private typealias RSSResult = Pair<FeedItem, ParseResult>
 
 data class PreviewResult(val title: String, val postURL: String = "", val torrentURL: String = "", val size: Long = 0L, val parseResult: ParseResult)
 
-fun ftpToDataClass(result: FTPResult): PreviewResult {
-    return PreviewResult(result.first.first, "", "", result.first.second, result.second)
-}
+fun ftpToDataClass(result: FTPResult): PreviewResult = PreviewResult(result.first.first, "", "", result.first.second, result.second)
 
-fun rssToDataClass(result: RSSResult, usenet: Boolean = false): PreviewResult {
-    return PreviewResult(
-        result.first.title,
-        result.first.getPostURL(),
-        if (!usenet) result.first.getTorrentURL() else result.first.getNZBURL() ?: "",
-        0L,
-        result.second
-    )
-}
+fun rssToDataClass(result: RSSResult, usenet: Boolean = false): PreviewResult = PreviewResult(
+    result.first.title,
+    result.first.getPostURL(),
+    if (!usenet) result.first.getTorrentURL() else result.first.getNZBURL() ?: "",
+    0L,
+    result.second
+)

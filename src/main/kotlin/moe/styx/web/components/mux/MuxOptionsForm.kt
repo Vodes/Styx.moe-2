@@ -123,7 +123,12 @@ class MuxOptionsForm(
                 verticalLayout(false) {
                     minWidth = "300px"
                     style.set("flex", "1 1 320px")
-                    addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM)
+                    addClassNames(
+                        LumoUtility.Padding.MEDIUM,
+                        LumoUtility.Border.ALL,
+                        LumoUtility.BorderColor.CONTRAST_20,
+                        LumoUtility.BorderRadius.MEDIUM
+                    )
 
                     h4("Donor Policies")
                     donorHint = span("No donor selected — donor track and sync options are disabled.") {
@@ -201,7 +206,12 @@ class MuxOptionsForm(
                 verticalLayout(false) {
                     minWidth = "300px"
                     style.set("flex", "1 1 320px")
-                    addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM)
+                    addClassNames(
+                        LumoUtility.Padding.MEDIUM,
+                        LumoUtility.Border.ALL,
+                        LumoUtility.BorderColor.CONTRAST_20,
+                        LumoUtility.BorderRadius.MEDIUM
+                    )
 
                     h4("Filtering & Transforms")
                     bestAudioField = checkBox("Choose better Audio") {

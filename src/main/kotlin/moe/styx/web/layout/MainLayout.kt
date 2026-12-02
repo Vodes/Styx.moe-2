@@ -51,7 +51,6 @@ class MainLayout : KComposite(), RouterLayout {
             }
             header.add(layout)
             add(header)
-
         }
     }
 

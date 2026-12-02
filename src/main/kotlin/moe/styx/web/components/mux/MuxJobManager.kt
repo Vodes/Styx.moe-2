@@ -128,6 +128,7 @@ object MuxJobManager {
             if (current == null || current.id != jobId) return@update current
             when (event.event) {
                 "batch_start" -> current.copy(total = event.total ?: current.total)
+
                 "episode_start" -> {
                     val label = event.episode ?: "#${event.index ?: 1}"
                     val updatedEpisodes = updateEpisodeList(current.episodes, label, event.target, event.output, EpisodeRunStatus.RUNNING)
@@ -217,7 +218,9 @@ object MuxJobManager {
                     total = maxOf(current.total, result.outputs.size),
                     currentEpisode = null,
                     episodes = current.episodes.map { ep ->
-                        if (ep.status == EpisodeRunStatus.PENDING || ep.status == EpisodeRunStatus.RUNNING) ep.copy(status = EpisodeRunStatus.DONE) else ep
+                        if (ep.status == EpisodeRunStatus.PENDING ||
+                            ep.status == EpisodeRunStatus.RUNNING
+                        ) ep.copy(status = EpisodeRunStatus.DONE) else ep
                     },
                     outputs = result.outputs.map { it.absolutePath },
                     skipped = result.skipped.map { it.absolutePath },
@@ -241,7 +244,9 @@ object MuxJobManager {
                     status = MuxJobStatus.FAILED,
                     currentEpisode = null,
                     episodes = current.episodes.map { ep ->
-                        if (ep.status == EpisodeRunStatus.RUNNING) ep.copy(status = EpisodeRunStatus.FAILED, error = ep.error ?: result.message) else ep
+                        if (ep.status ==
+                            EpisodeRunStatus.RUNNING
+                        ) ep.copy(status = EpisodeRunStatus.FAILED, error = ep.error ?: result.message) else ep
                     },
                     errorMessage = result.message,
                     logFile = result.logFile?.absolutePath,

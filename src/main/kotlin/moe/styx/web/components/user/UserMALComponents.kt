@@ -42,9 +42,11 @@ class UserMALComponents(private val user: User) : KComposite() {
                 return@verticalLayout
             }
             div {
-                html("MyAnimeList connected to <a href='https://myanimelist.net/profile/${user.malData!!.userName}' target='_blank'>${user.malData!!.userName}</a>.")
+                html(
+                    "MyAnimeList connected to <a href='https://myanimelist.net/profile/${user.malData!!.userName}' target='_blank'>${user.malData!!.userName}</a>."
+                )
             }
-            //nativeLabel("Keep in mind that Anilist connections only last a year and they don't provide a way for developers to automatically renew it.")
+            // nativeLabel("Keep in mind that Anilist connections only last a year and they don't provide a way for developers to automatically renew it.")
             button("Disconnect MAL") {
                 onClick {
                     val ui = UI.getCurrent()
@@ -73,5 +75,6 @@ fun (@VaadinDsl HasComponents).userMalView(
     user: User,
     block: (@VaadinDsl UserMALComponents).() -> Unit = {}
 ) = init(
-    UserMALComponents(user), block
+    UserMALComponents(user),
+    block
 )

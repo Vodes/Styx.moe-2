@@ -25,8 +25,8 @@ import moe.styx.common.json
 import moe.styx.common.util.Log
 import moe.styx.common.util.launchThreaded
 import moe.styx.db.tables.UserTable
-import moe.styx.web.auth.GenericTokenResponse
 import moe.styx.libs.mal.NoRefreshMALClient
+import moe.styx.web.auth.GenericTokenResponse
 import moe.styx.web.checkAuth
 import moe.styx.web.components.authProgress
 import moe.styx.web.components.linkButton
@@ -78,14 +78,17 @@ class MALCodeReceiveView : KComposite(), BeforeEnterObserver {
                 val current = UnifiedConfig.current
                 val redirectURI = "${current.base.siteBaseURL()}/mal"
                 val verifier = PKCEUtil.generatedVerifiers.remove(state)!!
-                val response = httpClient.submitForm("https://myanimelist.net/v1/oauth2/token", formParameters = parameters {
-                    append("grant_type", "authorization_code")
-                    append("client_id", current.webConfig.malClientID)
-                    append("client_secret", current.webConfig.malClientSecret)
-                    append("redirect_uri", redirectURI)
-                    append("code", code!!)
-                    append("code_verifier", verifier)
-                }) {
+                val response = httpClient.submitForm(
+                    "https://myanimelist.net/v1/oauth2/token",
+                    formParameters = parameters {
+                        append("grant_type", "authorization_code")
+                        append("client_id", current.webConfig.malClientID)
+                        append("client_secret", current.webConfig.malClientSecret)
+                        append("redirect_uri", redirectURI)
+                        append("code", code!!)
+                        append("code_verifier", verifier)
+                    }
+                ) {
                     method = HttpMethod.Post
                     contentType(ContentType.Application.FormUrlEncoded)
                     accept(ContentType.Application.Json)

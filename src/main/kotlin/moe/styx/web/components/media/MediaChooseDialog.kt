@@ -13,10 +13,17 @@ class MediaChooseDialog(private val exclude: String, val onClose: (Media?) -> Un
     init {
         val layout = Div()
         layout.setSizeFull()
-        layout.add(verticalLayout {
-            setSizeFull()
-            add(MediaGrid(exclude) { selected = it; this@MediaChooseDialog.close() })
-        })
+        layout.add(
+            verticalLayout {
+                setSizeFull()
+                add(
+                    MediaGrid(exclude) {
+                        selected = it
+                        this@MediaChooseDialog.close()
+                    }
+                )
+            }
+        )
         add(layout)
     }
 

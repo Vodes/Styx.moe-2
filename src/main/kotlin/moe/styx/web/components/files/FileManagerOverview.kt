@@ -619,6 +619,7 @@ class FileManagerOverview(
         val selectedFiles = localSelection.mapNotNull { it.localFile }
         return when {
             selectedFiles.isEmpty() -> rootDir
+
             selectedFiles.size == 1 -> {
                 val item = selectedFiles.first()
                 if (item.isDirectory) item else item.parentFile ?: rootDir

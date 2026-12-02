@@ -4,12 +4,12 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.coroutines.runBlocking
-import kotlin.time.Clock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import moe.styx.common.http.httpClient
 import moe.styx.common.json
 import org.jsoup.Jsoup
+import kotlin.time.Clock
 
 private var lastUpdated: Long = 0
 private var currentDataset: List<MultiIDStorage> = listOf()

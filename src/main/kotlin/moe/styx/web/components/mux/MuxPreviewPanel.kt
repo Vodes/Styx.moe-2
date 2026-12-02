@@ -37,7 +37,9 @@ class MuxPreviewPanel(
 
     fun showIdle() {
         contentLayout.removeAll()
-        contentLayout.span("Configure inputs and options above, then click Preview (Dry Run) to inspect matches, outputs, and exact track changes without modifying any files.") {
+        contentLayout.span(
+            "Configure inputs and options above, then click Preview (Dry Run) to inspect matches, outputs, and exact track changes without modifying any files."
+        ) {
             addClassNames(LumoUtility.TextColor.SECONDARY)
         }
     }
@@ -217,7 +219,13 @@ class MuxPreviewPanel(
         host.removeAll()
         host.verticalLayout(false) {
             setWidthFull()
-            addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.CONTRAST_20, LumoUtility.BorderRadius.MEDIUM, LumoUtility.Gap.SMALL)
+            addClassNames(
+                LumoUtility.Padding.MEDIUM,
+                LumoUtility.Border.ALL,
+                LumoUtility.BorderColor.CONTRAST_20,
+                LumoUtility.BorderRadius.MEDIUM,
+                LumoUtility.Gap.SMALL
+            )
 
             horizontalLayout(false) {
                 setWidthFull()

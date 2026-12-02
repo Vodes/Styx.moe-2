@@ -52,7 +52,6 @@ class MediaGrid(exclude: String = "", initialSearch: String? = null, onClickItem
         dbClient.transaction { MediaTable.query { selectAll().toList() } }.sortedByDescending { it.added }.filter { it.GUID != exclude }
     private val mediaProvider = ListDataProvider(media)
 
-
     override fun onAttach(attachEvent: AttachEvent?) {
         super.onAttach(attachEvent)
         ui.ifPresent {
@@ -137,9 +136,18 @@ class MediaGrid(exclude: String = "", initialSearch: String? = null, onClickItem
                     setHeader("Name")
                     setFlexGrow(1)
                 }
-                columnFor(Media::nameEN, sortable = true) { setHeader("English"); setFlexGrow(1) }
-                columnFor(Media::nameJP, sortable = true) { setHeader("Romaji"); setFlexGrow(1) }
-                columnFor(Media::added, sortable = true, converter = { it?.toISODate() ?: "" }) { setHeader("Added"); setFlexGrow(1) }
+                columnFor(Media::nameEN, sortable = true) {
+                    setHeader("English")
+                    setFlexGrow(1)
+                }
+                columnFor(Media::nameJP, sortable = true) {
+                    setHeader("Romaji")
+                    setFlexGrow(1)
+                }
+                columnFor(Media::added, sortable = true, converter = { it?.toISODate() ?: "" }) {
+                    setHeader("Added")
+                    setFlexGrow(1)
+                }
             }
         }.also {
             if (!initialSearch.isNullOrBlank())
@@ -169,7 +177,10 @@ class MediaGrid(exclude: String = "", initialSearch: String? = null, onClickItem
             verticalLayout {
                 button("View") {
                     addClassNames(Padding.Vertical.MEDIUM)
-                    onClick { navigateTo(MediaView::class, media.GUID); close() }
+                    onClick {
+                        navigateTo(MediaView::class, media.GUID)
+                        close()
+                    }
                 }
                 button("View in new tab") {
                     addClassNames(Padding.Vertical.MEDIUM)
@@ -212,7 +223,10 @@ class MediaGrid(exclude: String = "", initialSearch: String? = null, onClickItem
                 }
                 button("Configure Downloader") {
                     addClassNames(Padding.Vertical.MEDIUM)
-                    onClick { navigateTo(DownloadableView::class, media.GUID); close() }
+                    onClick {
+                        navigateTo(DownloadableView::class, media.GUID)
+                        close()
+                    }
                 }
                 button("Configure Downloader in new Tab") {
                     addClassNames(Padding.Vertical.MEDIUM)
@@ -257,7 +271,7 @@ private fun onDeleteClick(m: Media?) {
                     "This can free up ${
                         entries.sumOf { it.fileSize }.readableSize()
                     } and would delete the following folders:<br>" +
-                            folders.joinToString("<br>") { it.absolutePath }
+                        folders.joinToString("<br>") { it.absolutePath }
                 )
             )
         else

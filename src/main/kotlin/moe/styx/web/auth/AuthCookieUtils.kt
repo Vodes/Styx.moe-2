@@ -18,15 +18,13 @@ object AuthCookie {
         VaadinService.getCurrentResponse().addCookie(createTokenCookie("", 0))
     }
 
-    private fun createTokenCookie(token: String, expiresIn: Int): Cookie {
-        return Cookie("access_token", token).apply {
-            path = "/"
-            maxAge = expiresIn
-            isHttpOnly = true
-            secure = UnifiedConfig.current.base.siteBaseURL().startsWith("https://")
-            setAttribute("SameSite", "Lax")
-            configuredCookieDomain()?.let { domain = it }
-        }
+    private fun createTokenCookie(token: String, expiresIn: Int): Cookie = Cookie("access_token", token).apply {
+        path = "/"
+        maxAge = expiresIn
+        isHttpOnly = true
+        secure = UnifiedConfig.current.base.siteBaseURL().startsWith("https://")
+        setAttribute("SameSite", "Lax")
+        configuredCookieDomain()?.let { domain = it }
     }
 
     fun configuredCookieDomain(): String? {

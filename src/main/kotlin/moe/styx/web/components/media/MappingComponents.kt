@@ -163,6 +163,7 @@ class StackEntry(parent: MappingStack, var mappingEntry: IMapping) : KComposite(
                         }
 
                         StackType.MAL -> UI.getCurrent().page.open("https://myanimelist.net/anime/${idMappingField.value.trim()}")
+
                         else -> UI.getCurrent().page.open("https://anilist.co/anime/${idMappingField.value.trim()}")
                     }
                 })
@@ -221,11 +222,16 @@ class StackEntry(parent: MappingStack, var mappingEntry: IMapping) : KComposite(
 
                         (mappingEntry as TMDBMapping).orderType = event.value
                         (mappingEntry as TMDBMapping).orderID = selectedGroup.id
-                        val notification = Notification(Span("Selected group \"${selectedGroup.name}\"!"), Button("Show").apply {
-                            onClick {
-                                UI.getCurrent().page.open("https://www.themoviedb.org/tv/${idMappingField.value}/episode_group/${selectedGroup.id}")
+                        val notification = Notification(
+                            Span("Selected group \"${selectedGroup.name}\"!"),
+                            Button("Show").apply {
+                                onClick {
+                                    UI.getCurrent().page.open(
+                                        "https://www.themoviedb.org/tv/${idMappingField.value}/episode_group/${selectedGroup.id}"
+                                    )
+                                }
                             }
-                        })
+                        )
                         notification.duration = 1500
                         notification.position = Notification.Position.TOP_CENTER
                         notification.open()

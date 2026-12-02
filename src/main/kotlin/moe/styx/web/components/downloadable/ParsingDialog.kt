@@ -44,8 +44,15 @@ class ParsingDialog(toParse: String, val rss: Boolean, openedForLocal: Boolean =
                 h5("XDCC/Local do not support previewing. Feel free to test the parsing here.")
             parsingGrid = grid<MappedParsing> {
                 setWidthFull()
-                columnFor(MappedParsing::category) { setHeader("Type"); setAutoWidth(true); setFlexGrow(0) }
-                columnFor(MappedParsing::value) { setHeader("Value"); setFlexGrow(1) }
+                columnFor(MappedParsing::category) {
+                    setHeader("Type")
+                    setAutoWidth(true)
+                    setFlexGrow(0)
+                }
+                columnFor(MappedParsing::value) {
+                    setHeader("Value")
+                    setFlexGrow(1)
+                }
             }
             h3("EP wanted?")
             resultLabel = nativeLabel("")

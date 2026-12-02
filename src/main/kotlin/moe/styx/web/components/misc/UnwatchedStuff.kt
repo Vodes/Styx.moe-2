@@ -38,7 +38,6 @@ fun generateUnwatched(ui: UI) {
     }
 }
 
-
 private class UnwatchedDialog(entries: List<Pair<Media?, List<MediaEntry>>>) : Dialog() {
     init {
         verticalLayout {

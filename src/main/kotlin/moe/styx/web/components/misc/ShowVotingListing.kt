@@ -35,7 +35,6 @@ import pw.vodes.anilistkmp.ext.fetchMediaByID
 val ShowVoting.result
     get() = if (this.votes >= 2) "✓" else (if (this.hasVeto) "✓✓" else "❌")
 
-
 fun showVotingListing() = createComponent {
     lateinit var categorySelect: Select<Category>
     lateinit var showVotingGrid: Grid<ShowVoting>
