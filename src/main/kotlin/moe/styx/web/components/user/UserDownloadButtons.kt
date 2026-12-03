@@ -24,10 +24,11 @@ class UserDesktopDownloadButtons : KComposite() {
             val winMsi = latest.walkTopDown().find { it.name.endsWith(".msi") }
             val linuxDeb = latest.walkTopDown().find { it.name.endsWith(".deb") }
             val linuxRpm = latest.walkTopDown().find { it.name.endsWith(".rpm") }
-            val linuxTarZst = latest.walkTopDown().find { it.name.endsWith(".pkg.tar.zst") }
+            val linuxArch = latest.walkTopDown().find { it.isFile && it.name.endsWith(".pacman", true) }
+                ?: latest.walkTopDown().find { it.isFile && it.name.endsWith(".pkg.tar.zst", true) }
             val linuxJar = latest.walkTopDown().find { it.name.contains("linux", true) && it.name.endsWith(".jar") }
             verticalLayout {
-                if (linuxJar != null || linuxDeb != null || linuxRpm != null || linuxTarZst != null) {
+                if (linuxJar != null || linuxDeb != null || linuxRpm != null || linuxArch != null) {
                     h3("Linux")
                     unorderedList {
                         addClassNames(Display.FLEX, Gap.SMALL, ListStyleType.NONE, Margin.NONE, Padding.NONE)
@@ -43,10 +44,11 @@ class UserDesktopDownloadButtons : KComposite() {
                                 setHref(linuxRpm.streamResource())
                             }
                         }
-                        if (linuxTarZst != null) {
-                            linkButton("", "PKG.TAR.ZST (Arch)", LineAwesomeIcon.LINUX.create()) {
+                        if (linuxArch != null) {
+                            val archLabel = if (linuxArch.name.endsWith(".pacman", true)) "Pacman (Arch)" else "PKG.TAR.ZST (Arch)"
+                            linkButton("", archLabel, LineAwesomeIcon.LINUX.create()) {
                                 element.setAttribute("download", true)
-                                setHref(linuxTarZst.streamResource())
+                                setHref(linuxArch.streamResource())
                             }
                         }
                         if (linuxJar != null) {
