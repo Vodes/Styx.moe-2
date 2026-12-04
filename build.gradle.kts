@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.postgres)
     implementation(libs.slf4j.simple)
     implementation(libs.jsoup)
+    implementation(libs.semver)
 
     // Custom
     implementation(libs.styx.common)

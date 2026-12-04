@@ -20,6 +20,7 @@ scrimage-extra = { module = "com.sksamuel.scrimage:scrimage-formats-extra", vers
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 postgres = { module = "org.postgresql:postgresql", version = "42.7.15" }
 jsoup = { module = "org.jsoup:jsoup", version = "1.24.1" }
+semver = { module = "io.github.z4kn4fein:semver", version = "3.1.0" }
 
 vaadin-core = { module = "com.vaadin:vaadin-core", version.ref = "vaadin" }
 vaadin-dev = { module = "com.vaadin:vaadin-dev", version.ref = "vaadin" }

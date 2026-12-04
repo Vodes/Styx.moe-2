@@ -5,6 +5,7 @@ import com.github.mvysny.kaributools.setClassNames2
 import com.vaadin.flow.component.HasComponents
 import com.vaadin.flow.server.StreamResource
 import com.vaadin.flow.theme.lumo.LumoUtility.*
+import io.github.z4kn4fein.semver.toVersionOrNull
 import moe.styx.common.config.UnifiedConfig
 import moe.styx.web.components.linkButton
 import moe.styx.web.unorderedList
@@ -15,12 +16,11 @@ class UserDesktopDownloadButtons : KComposite() {
     val root = ui {
         horizontalLayout {
             setClassNames2(Padding.Horizontal.SMALL)
-            val buildDir = UnifiedConfig.current.base.buildDir()
-            if (!File(buildDir).exists() || File(buildDir).listFiles().isNullOrEmpty()) {
+            val latest = findLatestBuildDir(File(UnifiedConfig.current.base.buildDir()))
+            if (latest == null) {
                 h3("Could not find builds on the server.")
                 return@horizontalLayout
             }
-            val latest = File(buildDir).listFiles()!!.filter { it.isDirectory }.maxBy { it.name }
             val winMsi = latest.walkTopDown().find { it.name.endsWith(".msi") }
             val linuxDeb = latest.walkTopDown().find { it.name.endsWith(".deb") }
             val linuxRpm = latest.walkTopDown().find { it.name.endsWith(".rpm") }
@@ -75,12 +75,11 @@ class UserAndroidDownloadButtons : KComposite() {
     val root = ui {
         horizontalLayout {
             setClassNames2(Padding.Horizontal.SMALL)
-            val androidBuildDir = UnifiedConfig.current.base.androidBuildDir()
-            if (!File(androidBuildDir).exists() || File(androidBuildDir).listFiles().isNullOrEmpty()) {
+            val latest = findLatestBuildDir(File(UnifiedConfig.current.base.androidBuildDir()))
+            if (latest == null) {
                 h3("Could not find builds on the server.")
                 return@horizontalLayout
             }
-            val latest = File(androidBuildDir).listFiles()!!.filter { it.isDirectory }.maxBy { it.name }
             val universalAPK = latest.walkTopDown().find { it.name.endsWith("-universal-release.apk") }
             val arm64APK = latest.walkTopDown().find { it.name.endsWith("-arm64-v8a-release.apk") }
             verticalLayout {
@@ -117,12 +116,11 @@ class UserIosDownloadButtons : KComposite() {
     val root = ui {
         horizontalLayout {
             setClassNames2(Padding.Horizontal.SMALL)
-            val androidBuildDir = UnifiedConfig.current.base.androidBuildDir()
-            if (!File(androidBuildDir).exists() || File(androidBuildDir).listFiles().isNullOrEmpty()) {
+            val latest = findLatestBuildDir(File(UnifiedConfig.current.base.androidBuildDir()))
+            if (latest == null) {
                 h3("Could not find builds on the server.")
                 return@horizontalLayout
             }
-            val latest = File(androidBuildDir).listFiles()!!.filter { it.isDirectory }.maxBy { it.name }
             val ipaFile = latest.walkTopDown().find { it.name.endsWith(".ipa") }
             verticalLayout {
                 h3("iOS")
@@ -148,6 +146,20 @@ class UserIosDownloadButtons : KComposite() {
             }
         }
     }
+}
+
+private fun findLatestBuildDir(buildDir: File): File? {
+    if (!buildDir.exists()) return null
+    val dirs = buildDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+    if (dirs.isEmpty()) return null
+
+    val versioned = dirs.mapNotNull { dir ->
+        dir.name.toVersionOrNull(false)?.let { dir to it }
+    }
+    if (versioned.isEmpty()) return dirs.maxByOrNull { it.name }
+
+    val latestStable = versioned.filter { !it.second.isPreRelease }.maxByOrNull { it.second }?.first
+    return latestStable ?: versioned.maxByOrNull { it.second }?.first
 }
 
 private fun File.streamResource(): StreamResource = StreamResource(this.name, this::inputStream)
