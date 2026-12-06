@@ -13,8 +13,7 @@ import com.vaadin.flow.component.orderedlayout.FlexComponent
 import com.vaadin.flow.component.orderedlayout.VerticalLayout
 import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.dom.Element
-import com.vaadin.flow.server.StreamRegistration
-import com.vaadin.flow.server.VaadinSession
+import com.vaadin.flow.server.streams.DownloadEvent
 import com.vaadin.flow.server.streams.DownloadHandler
 import com.vaadin.flow.theme.lumo.LumoUtility
 import kotlinx.coroutines.CancellationException
@@ -31,6 +30,9 @@ import moe.styx.downloader.muxing.TrackPlanDto
 import moe.styx.downloader.muxing.renderMuxPreview
 import moe.styx.web.vaadin
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private data class PreviewTrackChoice(
@@ -49,7 +51,6 @@ class MuxPreviewDialog(
 ) : Dialog() {
     private var scope: CoroutineScope? = null
     private var renderJob: Job? = null
-    private var activeRegistration: StreamRegistration? = null
     private var activePreviewFile: File? = null
 
     private lateinit var audioSelect: ComboBox<PreviewTrackChoice>
@@ -255,8 +256,6 @@ class MuxPreviewDialog(
     }
 
     private fun cleanupActivePreview() {
-        runCatching { activeRegistration?.unregister() }
-        activeRegistration = null
         runCatching { activePreviewFile?.delete() }
         activePreviewFile = null
     }
@@ -343,7 +342,7 @@ class MuxPreviewDialog(
         renderJob = job
     }
 
-    private fun showPreviewVideo(result: MuxPreviewRunResult.Success) {
+    internal fun showPreviewVideo(result: MuxPreviewRunResult.Success) {
         if (!isAttached) {
             runCatching { result.outputFile.delete() }
             return
@@ -351,9 +350,8 @@ class MuxPreviewDialog(
         cleanupActivePreview()
         val file = result.outputFile
         activePreviewFile = file
-        val handler = DownloadHandler.forFile(file, "mux-preview-${System.currentTimeMillis()}.mp4").inline()
-        val registration = VaadinSession.getCurrent().resourceRegistry.registerResource(handler)
-        activeRegistration = registration
+        val previewName = "mux-preview-${System.currentTimeMillis()}.mp4"
+        val handler = mp4RangeDownloadHandler(file, previewName).allowDisabled()
 
         val dto = result.preview
         val subText = if (dto.burnedSubtitles && dto.subtitle != null) {
@@ -373,7 +371,9 @@ class MuxPreviewDialog(
             setAttribute("controls", true)
             setAttribute("autoplay", true)
             setAttribute("playsinline", true)
-            setAttribute("src", registration.resourceUri.toString())
+            // Bind directly to the <video> element inside the modal dialog so Vaadin's
+            // inert-UI check doesn't reject the resource request with HTTP 403.
+            setAttribute("src", handler)
             style.set("width", "100%")
             style.set("max-height", "58vh")
             style.set("background", "#000")
@@ -384,5 +384,78 @@ class MuxPreviewDialog(
             element.appendChild(videoElement)
         }
         playerHost.add(wrapper)
+    }
+}
+
+internal fun parseByteRange(rangeHeader: String?, totalLength: Long): LongRange? {
+    if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || totalLength <= 0L) return null
+    val spec = rangeHeader.removePrefix("bytes=").substringBefore(',').trim()
+    val dash = spec.indexOf('-')
+    if (dash < 0) return null
+    val startPart = spec.substring(0, dash).trim()
+    val endPart = spec.substring(dash + 1).trim()
+    return if (startPart.isEmpty()) {
+        val suffix = endPart.toLongOrNull() ?: return null
+        if (suffix <= 0L) return null
+        val start = (totalLength - suffix).coerceAtLeast(0L)
+        start..(totalLength - 1L)
+    } else {
+        val start = startPart.toLongOrNull() ?: return null
+        val end = if (endPart.isEmpty()) totalLength - 1L else (endPart.toLongOrNull() ?: return null)
+        if (start < 0L || start >= totalLength || end < start) return null
+        start..min(end, totalLength - 1L)
+    }
+}
+
+private fun mp4RangeDownloadHandler(file: File, fileName: String): DownloadHandler = object : DownloadHandler {
+    override fun getUrlPostfix(): String = fileName
+
+    override fun handleDownloadRequest(event: DownloadEvent) {
+        if (!file.isFile) {
+            event.response.sendError(404, "Preview file unavailable")
+            return
+        }
+        val totalLength = file.length()
+        event.setContentType("video/mp4")
+        event.inline(fileName)
+        event.response.setHeader("Accept-Ranges", "bytes")
+        event.response.setHeader("Cache-Control", "no-store")
+
+        val rangeHeader = event.request.getHeader("Range")
+        val byteRange = if (rangeHeader != null) {
+            parseByteRange(rangeHeader, totalLength) ?: run {
+                event.response.setHeader("Content-Range", "bytes */$totalLength")
+                event.response.sendError(416, "Requested Range Not Satisfiable")
+                return
+            }
+        } else {
+            0L..(totalLength - 1L)
+        }
+
+        val length = if (totalLength == 0L) 0L else (byteRange.last - byteRange.first + 1L)
+        if (rangeHeader != null) {
+            event.response.setStatus(206)
+            event.response.setHeader("Content-Range", "bytes ${byteRange.first}-${byteRange.last}/$totalLength")
+        }
+        event.setContentLength(length)
+        if (length <= 0L) return
+
+        try {
+            RandomAccessFile(file, "r").use { raf ->
+                raf.seek(byteRange.first)
+                val out = event.outputStream
+                val buf = ByteArray(64 * 1024)
+                var remaining = length
+                while (remaining > 0L) {
+                    val read = raf.read(buf, 0, min(buf.size.toLong(), remaining).toInt())
+                    if (read <= 0) break
+                    out.write(buf, 0, read)
+                    remaining -= read
+                }
+                out.flush()
+            }
+        } catch (_: IOException) {
+            // Browser cancelled or re-requested a new byte range during playback/seeking.
+        }
     }
 }

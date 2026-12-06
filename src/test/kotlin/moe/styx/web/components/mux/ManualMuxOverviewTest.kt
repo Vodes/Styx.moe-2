@@ -13,7 +13,10 @@ import com.vaadin.flow.component.grid.Grid
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup
 import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.component.textfield.TextField
+import com.vaadin.flow.server.StreamResourceRegistry
+import com.vaadin.flow.server.VaadinSession
 import moe.styx.common.data.Media
+import moe.styx.common.data.ProcessingOptions
 import moe.styx.downloader.muxing.AttachmentPlanDto
 import moe.styx.downloader.muxing.BatchMatchDto
 import moe.styx.downloader.muxing.BatchPreflightDto
@@ -21,9 +24,12 @@ import moe.styx.downloader.muxing.EpisodeKeyDto
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.MuxPlanDto
+import moe.styx.downloader.muxing.MuxPreviewDto
+import moe.styx.downloader.muxing.MuxPreviewRunResult
 import moe.styx.downloader.muxing.SyncPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
+import java.net.URI
 
 class ManualMuxOverviewTest : DynaTest({
     beforeEach { MockVaadin.setup() }
@@ -584,6 +590,84 @@ class ManualMuxOverviewTest : DynaTest({
         )
         panel.showResult(ManualMuxDryRunResult.ValidationFailure("BatchValidationError", "auto-sync rejected", rejectedPreflight))
         check(panel.allComponents().filterIsInstance<Details>().any { it.summaryText == "Auto-Sync Failures (1)" })
+    }
+
+    test("preview dialog binds video DownloadHandler to non-inert video element and parses HTTP byte ranges") {
+        check(parseByteRange("bytes=0-99", 1000L) == 0L..99L)
+        check(parseByteRange("bytes=500-", 1000L) == 500L..999L)
+        check(parseByteRange("bytes=-200", 1000L) == 800L..999L)
+        check(parseByteRange("bytes=0-9999", 1000L) == 0L..999L)
+        check(parseByteRange("bytes=1000-", 1000L) == null)
+        check(parseByteRange("bytes=200-100", 1000L) == null)
+        check(parseByteRange("items=0-10", 1000L) == null)
+
+        val plan = samplePlan("01", "/media/Show/ep01.mkv", "/media/Show/premux/Show - 01.mkv")
+        val dialog = MuxPreviewDialog(plan = plan, processing = ProcessingOptions())
+        dialog.open()
+        MockVaadin.clientRoundtrip()
+        check(dialog.isAttached)
+
+        val tempMp4 = File.createTempFile("mux-preview-test-", ".mp4").apply { writeBytes(ByteArray(128)) }
+        try {
+            val videoTrack = TrackPlanDto(
+                source = "target",
+                sourceFile = plan.target,
+                kind = "video",
+                index = 0,
+                mkvmergeId = 0,
+                relativeIndex = 0,
+                codec = "hevc",
+                originalLanguage = "ja",
+                finalLanguage = "ja",
+                originalDefault = true,
+                finalDefault = true,
+                originalForced = false,
+                finalForced = false,
+                originalHearingImpaired = false,
+                finalHearingImpaired = false,
+            )
+            val audioTrack = videoTrack.copy(kind = "audio", index = 1, mkvmergeId = 1, codec = "opus")
+            dialog.showPreviewVideo(
+                MuxPreviewRunResult.Success(
+                    preview = MuxPreviewDto(
+                        output = tempMp4.absolutePath,
+                        target = plan.target,
+                        donor = plan.donor,
+                        startSeconds = 120.0,
+                        durationSeconds = 15.0,
+                        video = videoTrack,
+                        audio = audioTrack,
+                        audioSyncMs = 0,
+                        subSyncMs = 0,
+                        burnedSubtitles = false,
+                        restyledSubtitles = false,
+                    ),
+                    outputFile = tempMp4,
+                )
+            )
+
+            fun findVideo(el: com.vaadin.flow.dom.Element): com.vaadin.flow.dom.Element? {
+                if (el.isTextNode) return null
+                if (el.tag == "video") return el
+                for (i in 0 until el.childCount) {
+                    findVideo(el.getChild(i))?.let { return it }
+                }
+                return null
+            }
+
+            val videoEl = requireNotNull(dialog.allComponents().firstNotNullOfOrNull { findVideo(it.element) })
+            val src = requireNotNull(videoEl.getAttribute("src"))
+            check(src.startsWith("VAADIN/dynamic/resource/") && src.endsWith(".mp4"))
+
+            val registered = VaadinSession.getCurrent().resourceRegistry.getResource(URI(src)).orElseThrow()
+            check(registered is StreamResourceRegistry.ElementStreamResource)
+            val ownerNode = registered.owner.node
+            check(registered.owner == videoEl)
+            check(ownerNode.isAttached && ownerNode.isVisible && !ownerNode.isInert)
+        } finally {
+            dialog.close()
+            tempMp4.delete()
+        }
     }
 })
 
