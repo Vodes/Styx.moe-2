@@ -127,7 +127,29 @@ object MuxJobManager {
         _state.update { current ->
             if (current == null || current.id != jobId) return@update current
             when (event.event) {
-                "batch_start" -> current.copy(total = event.total ?: current.total)
+                "preflight_start" -> current.copy(
+                    total = event.total ?: current.total,
+                    currentEpisode = "preflight",
+                )
+
+                "preflight_episode_start" -> {
+                    val label = event.episode ?: "#${event.index ?: 1}"
+                    val total = event.total ?: current.total
+                    val suffix = if (total > 1 && event.index != null) " (${event.index}/$total)" else ""
+                    current.copy(
+                        total = maxOf(current.total, total),
+                        currentEpisode = "preflight $label$suffix",
+                    )
+                }
+
+                "preflight_episode_done" -> current.copy(
+                    total = maxOf(current.total, event.total ?: 0),
+                )
+
+                "batch_start" -> current.copy(
+                    total = event.total ?: current.total,
+                    currentEpisode = null,
+                )
 
                 "episode_start" -> {
                     val label = event.episode ?: "#${event.index ?: 1}"

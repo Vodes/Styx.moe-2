@@ -10,7 +10,7 @@ ktlint = "1.8.0"
 [libraries]
 styx-common = { module = "moe.styx:styx-common", version = "0.7.4" }
 styx-db = { module = "moe.styx:styx-db", version = "0.6.3" }
-styx-downloader = { module = "moe.styx:styx-downloader", version = "0.6.8" }
+styx-downloader = { module = "moe.styx:styx-downloader", version = "0.6.9" }
 styx-mal = { module = "moe.styx:styx-lib-mal", version = "0.0.4" }
 anilistkmp = { module = "pw.vodes:anilist-kmp", version = "0.1.0" }
 anitomy = { module = "pw.vodes:anitomy-kmp-jvm", version = "2.0.0-alpha3" }

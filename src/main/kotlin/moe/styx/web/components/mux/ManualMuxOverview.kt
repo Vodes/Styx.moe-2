@@ -805,7 +805,31 @@ class ManualMuxOverview(
 
         activeDryRunJob = scope.launch {
             try {
-                val result = dryRunManualMux(request)
+                val result = dryRunManualMux(request) { event ->
+                    ui.ifPresent { activeUi ->
+                        activeUi.access {
+                            if (activeDryRunJob?.isActive != true) return@access
+                            previewPanel.updateLoadingProgress(event)
+                            val total = event.total ?: 0
+                            val index = event.index ?: 0
+                            when (event.event) {
+                                "preflight_start" -> if (total > 1) {
+                                    previewStatusBadge.text = "Dry-run: 0 / $total"
+                                }
+
+                                "preflight_episode_start" -> if (total > 1 && index > 0) {
+                                    val ep = event.episode?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                                    previewStatusBadge.text = "Dry-run: analyzing $index / $total$ep..."
+                                }
+
+                                "preflight_episode_done" -> if (total > 1 && index > 0) {
+                                    val ep = event.episode?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                                    previewStatusBadge.text = "Dry-run: $index / $total$ep"
+                                }
+                            }
+                        }
+                    }
+                }
                 lastDryRunResult = result
                 val singleSyncRejected = result is ManualMuxDryRunResult.SingleSuccess && result.plan.sync?.status == "rejected"
                 previewFresh = (result is ManualMuxDryRunResult.SingleSuccess && !singleSyncRejected) ||

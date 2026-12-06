@@ -10,6 +10,7 @@ import com.vaadin.flow.component.button.Button
 import com.vaadin.flow.component.checkbox.Checkbox
 import com.vaadin.flow.component.details.Details
 import com.vaadin.flow.component.grid.Grid
+import com.vaadin.flow.component.progressbar.ProgressBar
 import com.vaadin.flow.component.radiobutton.RadioButtonGroup
 import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.component.textfield.TextField
@@ -26,6 +27,7 @@ import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.MuxPlanDto
 import moe.styx.downloader.muxing.MuxPreviewDto
 import moe.styx.downloader.muxing.MuxPreviewRunResult
+import moe.styx.downloader.muxing.MuxProgressEvent
 import moe.styx.downloader.muxing.SyncPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
@@ -668,6 +670,27 @@ class ManualMuxOverviewTest : DynaTest({
             dialog.close()
             tempMp4.delete()
         }
+    }
+
+    test("preview panel updates loading progress bar and label on preflight events") {
+        val panel = MuxPreviewPanel()
+        panel.showLoading()
+        val bar = panel.allComponents().filterIsInstance<ProgressBar>().single()
+        check(bar.isIndeterminate)
+
+        panel.updateLoadingProgress(MuxProgressEvent(event = "preflight_start", total = 4))
+        check(!bar.isIndeterminate && bar.value == 0.0)
+        check(panel.allComponents().any { it.element.text.contains("Planning 0 / 4") })
+
+        panel.updateLoadingProgress(MuxProgressEvent(event = "preflight_episode_start", index = 2, total = 4, episode = "02"))
+        check(!bar.isIndeterminate && bar.value == 0.25)
+        check(panel.allComponents().any { it.element.text.contains("Analyzing episode 2 / 4 (02)") })
+
+        panel.updateLoadingProgress(
+            MuxProgressEvent(event = "preflight_episode_done", index = 2, total = 4, episode = "02", syncStatus = "matched")
+        )
+        check(!bar.isIndeterminate && bar.value == 0.5)
+        check(panel.allComponents().any { it.element.text.contains("Planned 2 / 4 (02 · sync: matched)") })
     }
 })
 

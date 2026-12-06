@@ -6,12 +6,15 @@ import com.github.mvysny.kaributools.BadgeVariant
 import com.vaadin.flow.component.button.ButtonVariant
 import com.vaadin.flow.component.grid.Grid
 import com.vaadin.flow.component.grid.GridVariant
+import com.vaadin.flow.component.html.Span
 import com.vaadin.flow.component.orderedlayout.FlexComponent
 import com.vaadin.flow.component.orderedlayout.VerticalLayout
+import com.vaadin.flow.component.progressbar.ProgressBar
 import com.vaadin.flow.theme.lumo.LumoUtility
 import moe.styx.downloader.muxing.BatchPreflightDto
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.MuxPlanDto
+import moe.styx.downloader.muxing.MuxProgressEvent
 import moe.styx.downloader.muxing.SyncPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
@@ -21,6 +24,8 @@ class MuxPreviewPanel(
     private val onPreviewPlan: ((MuxPlanDto) -> Unit)? = null,
 ) : KComposite() {
     private lateinit var contentLayout: VerticalLayout
+    private var loadingBar: ProgressBar? = null
+    private var loadingStatus: Span? = null
 
     val root = ui {
         verticalLayout(false) {
@@ -38,6 +43,8 @@ class MuxPreviewPanel(
     }
 
     fun showIdle() {
+        loadingBar = null
+        loadingStatus = null
         contentLayout.removeAll()
         contentLayout.span(
             "Configure inputs and options above, then click Preview (Dry Run) to inspect matches, outputs, and exact track changes without modifying any files."
@@ -49,15 +56,65 @@ class MuxPreviewPanel(
     fun showLoading() {
         contentLayout.removeAll()
         contentLayout.horizontalLayout(false) {
-            progressBar {
+            defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+            loadingBar = progressBar {
                 isIndeterminate = true
                 width = "220px"
             }
-            span("Running dry-run preview (probing media files without writing to disk)...")
+            loadingStatus = span("Running dry-run preview (probing media files without writing to disk)...")
+        }
+    }
+
+    fun updateLoadingProgress(event: MuxProgressEvent) {
+        val bar = loadingBar ?: return
+        val status = loadingStatus ?: return
+        val total = event.total ?: 0
+        val index = event.index ?: 0
+        val epLabel = event.episode?.takeIf { it.isNotBlank() } ?: if (index > 0) "#$index" else "file"
+
+        when (event.event) {
+            "preflight_start" -> {
+                if (total > 1) {
+                    bar.isIndeterminate = false
+                    bar.value = 0.0
+                    status.text = "Planning 0 / $total episodes (probing & sync)..."
+                } else {
+                    bar.isIndeterminate = true
+                    status.text = "Planning preview (probing & sync)..."
+                }
+            }
+
+            "preflight_episode_start" -> {
+                if (total > 1 && index > 0) {
+                    bar.isIndeterminate = false
+                    bar.value = ((index - 1).toDouble() / total).coerceIn(0.0, 1.0)
+                    status.text = "Analyzing episode $index / $total ($epLabel)..."
+                } else {
+                    bar.isIndeterminate = true
+                    status.text = "Analyzing $epLabel (probing & sync)..."
+                }
+            }
+
+            "preflight_episode_done" -> {
+                val syncTag = event.syncStatus?.takeIf { it.isNotBlank() }?.let { " · sync: $it" } ?: ""
+                if (total > 0 && index > 0) {
+                    bar.isIndeterminate = false
+                    bar.value = (index.toDouble() / total).coerceIn(0.0, 1.0)
+                    status.text = if (total > 1) {
+                        "Planned $index / $total ($epLabel$syncTag)"
+                    } else {
+                        "Planned $epLabel$syncTag"
+                    }
+                } else {
+                    status.text = "Planned $epLabel$syncTag"
+                }
+            }
         }
     }
 
     fun showResult(result: ManualMuxDryRunResult) {
+        loadingBar = null
+        loadingStatus = null
         contentLayout.removeAll()
         when (result) {
             is ManualMuxDryRunResult.Failure -> renderError("Dry-Run Failed", result.message, null, result.logs)
