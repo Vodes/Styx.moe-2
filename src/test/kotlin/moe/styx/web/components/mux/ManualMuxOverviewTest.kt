@@ -22,6 +22,7 @@ import moe.styx.downloader.muxing.AttachmentPlanDto
 import moe.styx.downloader.muxing.BatchMatchDto
 import moe.styx.downloader.muxing.BatchPreflightDto
 import moe.styx.downloader.muxing.EpisodeKeyDto
+import moe.styx.downloader.muxing.EpisodeSyncOverride
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.MuxPlanDto
@@ -691,6 +692,75 @@ class ManualMuxOverviewTest : DynaTest({
         )
         check(!bar.isIndeterminate && bar.value == 0.5)
         check(panel.allComponents().any { it.element.text.contains("Planned 2 / 4 (02 · sync: matched)") })
+    }
+
+    test("preview panel and dialog support per-episode sync overrides in batch mode") {
+        var previewed: MuxPlanDto? = null
+        var removedKey: String? = null
+        val panel = MuxPreviewPanel(
+            onPreviewPlan = { previewed = it },
+            onRemoveOverride = { removedKey = it },
+        )
+        val okPlan = samplePlan("01", "/media/Show/ep01.mkv", "/media/Show/premux/Show - 01.mkv")
+        val rejectedPlan = samplePlan("04", "/media/Show/ep04.mkv", "/media/Show/premux/Show - 04.mkv").copy(
+            sync = SyncPlanDto(
+                mode = "auto",
+                status = "rejected",
+                syncedSource = "donor",
+                measuredMs = -1128.0,
+                measuredFrames = -27.05,
+                standardScore = 30.3,
+                reason = "deviation exceeds tolerance",
+            ),
+        )
+        val failedPreflight = BatchPreflightDto(
+            matches = listOf(
+                BatchMatchDto(EpisodeKeyDto(1, label = "01"), okPlan.target, okPlan.donor),
+                BatchMatchDto(EpisodeKeyDto(4, label = "04"), rejectedPlan.target, rejectedPlan.donor),
+            ),
+            syncFailures = listOf(rejectedPlan.target),
+            plans = listOf(okPlan, rejectedPlan),
+        )
+
+        panel.showResult(ManualMuxDryRunResult.ValidationFailure("BatchValidationError", "auto-sync rejected", failedPreflight))
+        // Auto-selects the rejected episode and exposes a direct Preview Ep 04 button in Auto-Sync Failures.
+        check(panel.allComponents().any { it.element.text == "Episode Plan: Show - 04.mkv" })
+        panel.allComponents().filterIsInstance<Button>().single { it.text == "Preview Ep 04" }.click()
+        check(previewed == rejectedPlan)
+
+        // Dialog in batch mode offers "Apply to Ep 04" pre-filled with measuredMs (-1128) and "Apply to All Episodes".
+        var appliedEp: Pair<Int, Int>? = null
+        val dialog = MuxPreviewDialog(
+            plan = rejectedPlan,
+            processing = ProcessingOptions(autoSync = true),
+            episodeLabel = "04",
+            onApplyEpisodeSync = { a, s -> appliedEp = a to s },
+            onApplyManualSync = { _, _ -> },
+        )
+        dialog.open()
+        MockVaadin.clientRoundtrip()
+        val applyEpBtn = dialog.allComponents().filterIsInstance<Button>().single { it.text == "Apply to Ep 04" }
+        check(dialog.allComponents().filterIsInstance<Button>().any { it.text == "Apply to All Episodes" })
+        applyEpBtn.click()
+        check(appliedEp == (-1128 to -1128))
+
+        // After override is applied, panel renders override chip bar and Sync column override label.
+        val resolvedPreflight = failedPreflight.copy(
+            syncFailures = emptyList(),
+            plans = listOf(
+                okPlan,
+                rejectedPlan.copy(
+                    sync = SyncPlanDto(mode = "manual", status = "manual", syncedSource = "donor", appliedAudioMs = -1128, appliedSubMs = -1128),
+                ),
+            ),
+        )
+        val overrides = mapOf("04" to EpisodeSyncOverride(-1128, -1128))
+        panel.showResult(ManualMuxDryRunResult.BatchSuccess(resolvedPreflight), overrides)
+        val grid = panel.allComponents().filterIsInstance<Grid<*>>().first()
+        check("Override (-1128ms)" in grid._getFormattedRow(1))
+        val removeChip = panel.allComponents().filterIsInstance<Button>().single { it.text == "Ep 04: -1128ms ×" }
+        removeChip.click()
+        check(removedKey == "04")
     }
 })
 

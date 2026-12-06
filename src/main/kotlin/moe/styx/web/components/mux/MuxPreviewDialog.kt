@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import moe.styx.common.data.ProcessingOptions
+import moe.styx.downloader.muxing.EpisodeSyncOverride
 import moe.styx.downloader.muxing.MuxPlanDto
 import moe.styx.downloader.muxing.MuxPreviewRequest
 import moe.styx.downloader.muxing.MuxPreviewRunResult
@@ -47,6 +48,9 @@ class MuxPreviewDialog(
     private val treatEnmAsEnglish: Boolean = true,
     private val supplementalInfo: String? = null,
     private val donorSupplementalInfo: String? = null,
+    private val episodeLabel: String? = null,
+    private val existingOverride: EpisodeSyncOverride? = null,
+    private val onApplyEpisodeSync: ((audioMs: Int, subMs: Int) -> Unit)? = null,
     private val onApplyManualSync: ((audioMs: Int, subMs: Int) -> Unit)? = null,
 ) : Dialog() {
     private var scope: CoroutineScope? = null
@@ -88,11 +92,13 @@ class MuxPreviewDialog(
 
         val initialSync = plan.sync
         val initialAudioMs = when {
+            existingOverride != null -> existingOverride.audioMs
             initialSync?.status == "matched" -> initialSync.appliedAudioMs
             initialSync?.status == "rejected" && initialSync.measuredMs != null -> initialSync.measuredMs!!.roundToInt()
             else -> initialSync?.appliedAudioMs ?: audioTracks.firstOrNull { it.syncMs != 0 }?.syncMs ?: 0
         }
         val initialSubMs = when {
+            existingOverride != null -> existingOverride.subMs
             initialSync?.status == "matched" -> if (initialSync.appliedSubMs != 0) initialSync.appliedSubMs else initialAudioMs
             initialSync?.status == "rejected" && initialSync.measuredMs != null -> initialSync.measuredMs!!.roundToInt()
             else -> initialSync?.appliedSubMs ?: subTracks.firstOrNull { it.syncMs != 0 }?.syncMs ?: initialAudioMs
@@ -202,7 +208,24 @@ class MuxPreviewDialog(
                     isEnabled = audioChoices.isNotEmpty()
                     onClick { triggerRender() }
                 }
-                if (hasDonor && onApplyManualSync != null) {
+                if (hasDonor && onApplyEpisodeSync != null && !episodeLabel.isNullOrBlank()) {
+                    button("Apply to Ep $episodeLabel") {
+                        addThemeVariants(ButtonVariant.LUMO_SUCCESS, ButtonVariant.LUMO_PRIMARY, ButtonVariant.LUMO_SMALL)
+                        onClick {
+                            onApplyEpisodeSync.invoke(audioSyncField?.value ?: 0, subSyncField?.value ?: 0)
+                            close()
+                        }
+                    }
+                    if (onApplyManualSync != null) {
+                        button("Apply to All Episodes") {
+                            addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_SMALL)
+                            onClick {
+                                onApplyManualSync.invoke(audioSyncField?.value ?: 0, subSyncField?.value ?: 0)
+                                close()
+                            }
+                        }
+                    }
+                } else if (hasDonor && onApplyManualSync != null) {
                     button("Use as Manual Sync") {
                         addThemeVariants(ButtonVariant.LUMO_SUCCESS, ButtonVariant.LUMO_SMALL)
                         onClick {

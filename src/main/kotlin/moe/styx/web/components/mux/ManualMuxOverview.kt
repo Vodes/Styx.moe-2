@@ -37,9 +37,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.styx.common.data.Media
 import moe.styx.common.data.ProcessingOptions
+import moe.styx.downloader.muxing.EpisodeSyncOverride
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.ManualMuxRequest
+import moe.styx.downloader.muxing.MuxPlanDto
 import moe.styx.downloader.muxing.dryRunManualMux
 import moe.styx.downloader.utils.inspectMedia
 import moe.styx.web.components.media.ImportDialog
@@ -55,6 +57,7 @@ class ManualMuxOverview(
 ) : KComposite() {
     private var associatedMedia: Media? = initialMedia
     private var mode: ManualMuxMode = ManualMuxMode.BATCH
+    private val episodeSyncOverrides = linkedMapOf<String, EpisodeSyncOverride>()
     private var lastDryRunResult: ManualMuxDryRunResult? = null
     private var previewFresh: Boolean = false
     private var lastSuggestedOutDir: String? = null
@@ -192,6 +195,7 @@ class ManualMuxOverview(
                         value = ManualMuxMode.BATCH
                         addValueChangeListener {
                             mode = it.value ?: ManualMuxMode.BATCH
+                            episodeSyncOverrides.clear()
                             updateModeControls()
                             markPreviewStale()
                         }
@@ -211,6 +215,7 @@ class ManualMuxOverview(
                         placeholder = "/var/Anime/Show"
                         valueChangeMode = ValueChangeMode.LAZY
                         addValueChangeListener {
+                            episodeSyncOverrides.clear()
                             suggestDefaultOutDir(it.value)
                             markPreviewStale()
                         }
@@ -239,6 +244,7 @@ class ManualMuxOverview(
                         placeholder = "Leave empty for single-source cleanup / restyle / tagging"
                         valueChangeMode = ValueChangeMode.LAZY
                         addValueChangeListener {
+                            episodeSyncOverrides.clear()
                             syncDonorAvailability()
                             markPreviewStale()
                         }
@@ -483,6 +489,8 @@ class ManualMuxOverview(
                     previewPanel = MuxPreviewPanel(
                         onInspectFile = ::openInspectDialog,
                         onPreviewPlan = ::openMuxPreviewDialog,
+                        onRemoveOverride = ::removeEpisodeSyncOverride,
+                        onClearOverrides = ::clearEpisodeSyncOverrides,
                     )
                     add(previewPanel)
                 }
@@ -624,6 +632,7 @@ class ManualMuxOverview(
                 donorSupplementalInfo = if (donorFile != null) optionsState.donorSupplementalInfo.trim().takeIf { it.isNotBlank() } else null,
                 treatEnmAsEnglish = optionsState.treatEnmAsEnglish,
                 processing = optionsForm.effectiveProcessing(),
+                episodeSyncOverrides = if (mode == ManualMuxMode.BATCH && donorFile != null) episodeSyncOverrides.toMap() else emptyMap(),
             )
         )
     }
@@ -841,7 +850,7 @@ class ManualMuxOverview(
                     result is ManualMuxDryRunResult.ValidationFailure -> "Preview found issues (${result.code})"
                     else -> "Preview failed"
                 }
-                previewPanel.showResult(result)
+                previewPanel.showResult(result, episodeSyncOverrides.toMap())
             } catch (_: CancellationException) {
                 previewStatusBadge.text = "Preview cancelled"
                 previewPanel.showIdle()
@@ -1043,18 +1052,59 @@ class ManualMuxOverview(
         dialog.addDetachListener { inspectJob.cancel() }
     }
 
-    private fun openMuxPreviewDialog(plan: moe.styx.downloader.muxing.MuxPlanDto) {
+    private fun resolveEpisodeOverrideKey(plan: MuxPlanDto): String? {
+        val preflight = when (val result = lastDryRunResult) {
+            is ManualMuxDryRunResult.BatchSuccess -> result.preflight
+            is ManualMuxDryRunResult.ValidationFailure -> result.preflight
+            else -> null
+        }
+        val fromMatch = preflight?.matches?.firstOrNull { it.target == plan.target }?.episode?.label
+        return (fromMatch ?: plan.episode)?.trim()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun removeEpisodeSyncOverride(episodeKey: String) {
+        if (episodeSyncOverrides.remove(episodeKey) != null) {
+            topNotification("Removed sync override for Ep $episodeKey — refreshing preview...")
+            runDryRun()
+        }
+    }
+
+    private fun clearEpisodeSyncOverrides() {
+        if (episodeSyncOverrides.isNotEmpty()) {
+            episodeSyncOverrides.clear()
+            topNotification("Cleared all per-episode sync overrides — refreshing preview...")
+            runDryRun()
+        }
+    }
+
+    private fun openMuxPreviewDialog(plan: MuxPlanDto) {
         val state = optionsForm.current()
+        val hasDonor = !plan.donor.isNullOrBlank()
+        val epKey = if (mode == ManualMuxMode.BATCH && hasDonor) resolveEpisodeOverrideKey(plan) else null
         MuxPreviewDialog(
             plan = plan,
             processing = state.processing,
             treatEnmAsEnglish = state.treatEnmAsEnglish,
             supplementalInfo = state.supplementalInfo.trim().ifBlank { null },
             donorSupplementalInfo = state.donorSupplementalInfo.trim().ifBlank { null },
-            onApplyManualSync = if (!plan.donor.isNullOrBlank()) {
+            episodeLabel = epKey,
+            existingOverride = epKey?.let { episodeSyncOverrides[it] },
+            onApplyEpisodeSync = if (epKey != null) {
                 { audioMs, subMs ->
+                    episodeSyncOverrides[epKey] = EpisodeSyncOverride(audioMs, subMs)
+                    topNotification(
+                        "Saved sync override for Ep $epKey (audio=${"%+d".format(audioMs)}ms, sub=${"%+d".format(subMs)}ms) — refreshing preview..."
+                    )
+                    runDryRun()
+                }
+            } else {
+                null
+            },
+            onApplyManualSync = if (hasDonor) {
+                { audioMs, subMs ->
+                    episodeSyncOverrides.clear()
                     optionsForm.applyManualSync(audioMs, subMs)
-                    topNotification("Applied manual sync (audio=${"%+d".format(audioMs)}ms, sub=${"%+d".format(subMs)}ms).")
+                    topNotification("Applied manual sync to all episodes (audio=${"%+d".format(audioMs)}ms, sub=${"%+d".format(subMs)}ms).")
                 }
             } else {
                 null

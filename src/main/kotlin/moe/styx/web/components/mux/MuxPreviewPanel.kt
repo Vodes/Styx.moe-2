@@ -12,6 +12,7 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout
 import com.vaadin.flow.component.progressbar.ProgressBar
 import com.vaadin.flow.theme.lumo.LumoUtility
 import moe.styx.downloader.muxing.BatchPreflightDto
+import moe.styx.downloader.muxing.EpisodeSyncOverride
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.MuxPlanDto
 import moe.styx.downloader.muxing.MuxProgressEvent
@@ -22,6 +23,8 @@ import java.io.File
 class MuxPreviewPanel(
     private val onInspectFile: ((String) -> Unit)? = null,
     private val onPreviewPlan: ((MuxPlanDto) -> Unit)? = null,
+    private val onRemoveOverride: ((String) -> Unit)? = null,
+    private val onClearOverrides: (() -> Unit)? = null,
 ) : KComposite() {
     private lateinit var contentLayout: VerticalLayout
     private var loadingBar: ProgressBar? = null
@@ -112,19 +115,25 @@ class MuxPreviewPanel(
         }
     }
 
-    fun showResult(result: ManualMuxDryRunResult) {
+    fun showResult(result: ManualMuxDryRunResult, activeOverrides: Map<String, EpisodeSyncOverride> = emptyMap()) {
         loadingBar = null
         loadingStatus = null
         contentLayout.removeAll()
         when (result) {
-            is ManualMuxDryRunResult.Failure -> renderError("Dry-Run Failed", result.message, null, result.logs)
-            is ManualMuxDryRunResult.ValidationFailure -> renderError(result.code, result.message, result.preflight, result.logs)
+            is ManualMuxDryRunResult.Failure -> renderError("Dry-Run Failed", result.message, null, result.logs, activeOverrides)
+            is ManualMuxDryRunResult.ValidationFailure -> renderError(result.code, result.message, result.preflight, result.logs, activeOverrides)
             is ManualMuxDryRunResult.SingleSuccess -> renderSinglePreview(result.plan, result.logs)
-            is ManualMuxDryRunResult.BatchSuccess -> renderBatchPreview(result.preflight, result.logs)
+            is ManualMuxDryRunResult.BatchSuccess -> renderBatchPreview(result.preflight, result.logs, activeOverrides)
         }
     }
 
-    private fun renderError(title: String, message: String, preflight: BatchPreflightDto?, logs: List<String>) {
+    private fun renderError(
+        title: String,
+        message: String,
+        preflight: BatchPreflightDto?,
+        logs: List<String>,
+        activeOverrides: Map<String, EpisodeSyncOverride>,
+    ) {
         contentLayout.verticalLayout(false) {
             setWidthFull()
             addClassNames(LumoUtility.Padding.MEDIUM, LumoUtility.Border.ALL, LumoUtility.BorderColor.ERROR, LumoUtility.BorderRadius.MEDIUM)
@@ -135,9 +144,12 @@ class MuxPreviewPanel(
         }
         if (preflight != null) {
             renderPreflightDiagnostics(preflight)
+            renderOverrideBar(activeOverrides)
             if (preflight.plans.isNotEmpty()) {
-                renderBatchPlans(preflight)
+                renderBatchPlans(preflight, activeOverrides)
             }
+        } else {
+            renderOverrideBar(activeOverrides)
         }
         renderLogsIfPresent(logs)
     }
@@ -167,21 +179,62 @@ class MuxPreviewPanel(
         renderLogsIfPresent(logs)
     }
 
-    private fun renderBatchPreview(preflight: BatchPreflightDto, logs: List<String>) {
+    private fun renderBatchPreview(
+        preflight: BatchPreflightDto,
+        logs: List<String>,
+        activeOverrides: Map<String, EpisodeSyncOverride>,
+    ) {
         val totalWarnings = preflight.plans.sumOf { it.warnings.size }
         val overwrites = preflight.plans.count { it.willOverwrite }
         contentLayout.horizontalLayout(false) {
             style.set("flex-wrap", "wrap")
             add(statusBadge("Dry Run OK", BadgeVariant.SUCCESS))
             add(statusBadge("${preflight.matches.size} match(es)", BadgeVariant.CONTRAST))
+            if (activeOverrides.isNotEmpty()) {
+                add(statusBadge("${activeOverrides.size} sync override(s)", BadgeVariant.PRIMARY))
+            }
             if (overwrites > 0) add(statusBadge("$overwrites overwrite(s)", BadgeVariant.ERROR))
             if (preflight.skipped.isNotEmpty()) add(statusBadge("${preflight.skipped.size} skipped", BadgeVariant.CONTRAST))
             if (preflight.unusedDonors.isNotEmpty()) add(statusBadge("${preflight.unusedDonors.size} unused donor(s)", BadgeVariant.CONTRAST))
             if (totalWarnings > 0) add(statusBadge("$totalWarnings warning(s)", BadgeVariant.CONTRAST))
         }
         renderPreflightDiagnostics(preflight)
-        renderBatchPlans(preflight)
+        renderOverrideBar(activeOverrides)
+        renderBatchPlans(preflight, activeOverrides)
         renderLogsIfPresent(logs)
+    }
+
+    private fun formatOverrideSummary(override: EpisodeSyncOverride): String =
+        if (override.audioMs == override.subMs) {
+            "${"%+d".format(override.audioMs)}ms"
+        } else {
+            "A:${"%+d".format(override.audioMs)}ms / S:${"%+d".format(override.subMs)}ms"
+        }
+
+    private fun renderOverrideBar(activeOverrides: Map<String, EpisodeSyncOverride>) {
+        if (activeOverrides.isEmpty()) return
+        contentLayout.horizontalLayout(false) {
+            setWidthFull()
+            defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+            style.set("flex-wrap", "wrap")
+            addClassNames(LumoUtility.Padding.SMALL, LumoUtility.Border.ALL, LumoUtility.BorderColor.PRIMARY_50, LumoUtility.BorderRadius.SMALL)
+            span("Per-Episode Sync Overrides:") {
+                addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.FontWeight.SEMIBOLD)
+            }
+            activeOverrides.toSortedMap().forEach { (ep, override) ->
+                button("Ep $ep: ${formatOverrideSummary(override)} ×") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_CONTRAST)
+                    isEnabled = onRemoveOverride != null
+                    onClick { onRemoveOverride?.invoke(ep) }
+                }
+            }
+            if (onClearOverrides != null && activeOverrides.size > 1) {
+                button("Clear All") {
+                    addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR)
+                    onClick { onClearOverrides.invoke() }
+                }
+            }
+        }
     }
 
     private fun renderPreflightDiagnostics(preflight: BatchPreflightDto) {
@@ -210,12 +263,40 @@ class MuxPreviewPanel(
             hint = "Enable Overwrite, adjust Output Dir / Name template, or use In-Place for metadata-only edits.",
             isError = true,
         )
-        issueBlock(
-            "Auto-Sync Failures",
-            preflight.syncFailures,
-            hint = "Measured offset did not safely match a known canonical shift. Use Preview Output to verify and apply a manual offset.",
-            isError = true,
-        )
+        if (preflight.syncFailures.isNotEmpty()) {
+            val planByTarget = preflight.plans.associateBy { it.target }
+            val labelByTarget = preflight.matches.associate { it.target to it.episode.label }
+            contentLayout.details("Auto-Sync Failures (${preflight.syncFailures.size})") {
+                isOpened = true
+                setWidthFull()
+                verticalLayout(false) {
+                    setWidthFull()
+                    span(
+                        "Measured offset did not safely match a known canonical shift. Preview a failed episode to verify and apply a per-episode sync override."
+                    ) {
+                        addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY)
+                    }
+                    preflight.syncFailures.forEach { targetPath ->
+                        val failedPlan = planByTarget[targetPath]
+                        val epLabel = labelByTarget[targetPath] ?: failedPlan?.episode ?: File(targetPath).name
+                        horizontalLayout(false) {
+                            defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                            style.set("flex-wrap", "wrap")
+                            val measuredPart = failedPlan?.sync?.measuredFrames?.let { " (${"%+.2f".format(it)}f)" }.orEmpty()
+                            span("Ep $epLabel — ${File(targetPath).name}$measuredPart") {
+                                addClassNames(LumoUtility.FontSize.SMALL)
+                            }
+                            if (failedPlan != null && onPreviewPlan != null) {
+                                button("Preview Ep $epLabel") {
+                                    addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY)
+                                    onClick { onPreviewPlan.invoke(failedPlan) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         issueBlock(
             "Unmatched Targets",
             preflight.unmatchedTargets,
@@ -246,7 +327,14 @@ class MuxPreviewPanel(
         issueBlock("Unused Donors", preflight.unusedDonors, isError = false)
     }
 
-    private fun renderBatchPlans(preflight: BatchPreflightDto) {
+    private fun renderBatchPlans(
+        preflight: BatchPreflightDto,
+        activeOverrides: Map<String, EpisodeSyncOverride>,
+    ) {
+        val labelByTarget = preflight.matches.associate { it.target to it.episode.label }
+        fun episodeKeyFor(plan: MuxPlanDto): String? =
+            (labelByTarget[plan.target] ?: plan.episode)?.trim()?.takeIf { it.isNotBlank() }
+
         val detailHost = VerticalLayout().apply {
             setWidthFull()
             isPadding = false
@@ -259,7 +347,7 @@ class MuxPreviewPanel(
             setSelectionMode(Grid.SelectionMode.SINGLE)
             setItems(preflight.plans)
 
-            addColumn { it.episode ?: "" }.setHeader("Ep").setAutoWidth(true).setFlexGrow(0)
+            addColumn { episodeKeyFor(it) ?: "" }.setHeader("Ep").setAutoWidth(true).setFlexGrow(0)
             addColumn { File(it.target).name }.setHeader("Target").setFlexGrow(2)
             addColumn { it.donor?.let { d -> File(d).name } ?: "-" }.setHeader("Donor").setFlexGrow(2)
             addColumn { File(it.output).name }.setHeader("Output").setFlexGrow(2)
@@ -273,24 +361,32 @@ class MuxPreviewPanel(
                 val restylePart = if (r > 0) " · ${r}R" else ""
                 "${v}V/${a}A/${s}S$restylePart"
             }.setHeader("Tracks").setAutoWidth(true).setFlexGrow(0)
-            addColumn { plan -> formatSyncSummary(plan.sync) }
-                .setHeader("Sync").setAutoWidth(true).setFlexGrow(0)
+            addColumn { plan ->
+                val override = episodeKeyFor(plan)?.let { activeOverrides[it] }
+                if (override != null) {
+                    "Override (${formatOverrideSummary(override)})"
+                } else {
+                    formatSyncSummary(plan.sync)
+                }
+            }.setHeader("Sync").setAutoWidth(true).setFlexGrow(0)
             addColumn { if (it.warnings.isEmpty()) "-" else "${it.warnings.size}" }
                 .setHeader("Warn").setAutoWidth(true).setFlexGrow(0)
 
             addSelectionListener { event ->
                 val selected = event.firstSelectedItem.orElse(null)
                 if (selected != null) {
-                    renderPlanDetails(detailHost, selected)
+                    val key = episodeKeyFor(selected)
+                    renderPlanDetails(detailHost, selected, overrideKey = key?.takeIf { it in activeOverrides })
                 }
             }
         }
 
         contentLayout.add(detailHost)
-        preflight.plans.firstOrNull()?.let { grid.select(it) }
+        val initialSelection = preflight.plans.firstOrNull { it.sync?.status == "rejected" } ?: preflight.plans.firstOrNull()
+        initialSelection?.let { grid.select(it) }
     }
 
-    private fun renderPlanDetails(host: VerticalLayout, plan: MuxPlanDto) {
+    private fun renderPlanDetails(host: VerticalLayout, plan: MuxPlanDto, overrideKey: String? = null) {
         host.removeAll()
         host.verticalLayout(false) {
             setWidthFull()
@@ -323,6 +419,12 @@ class MuxPreviewPanel(
                     button("Preview Output") {
                         addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY)
                         onClick { onPreviewPlan.invoke(plan) }
+                    }
+                }
+                if (overrideKey != null && onRemoveOverride != null) {
+                    button("Clear Override") {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR)
+                        onClick { onRemoveOverride.invoke(overrideKey) }
                     }
                 }
             }
