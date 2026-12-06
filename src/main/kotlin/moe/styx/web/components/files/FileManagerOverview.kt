@@ -91,6 +91,7 @@ class FileManagerOverview(
     private lateinit var copyButton: Button
     private lateinit var cutButton: Button
     private lateinit var pasteButton: Button
+    private lateinit var cleanupButton: Button
     private lateinit var deleteButton: Button
     private lateinit var clipboardBanner: HorizontalLayout
     private lateinit var clipboardSummaryLabel: Span
@@ -333,6 +334,11 @@ class FileManagerOverview(
             pasteButton = button("Paste", LineAwesomeIcon.PASTE_SOLID.create()) {
                 addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY)
                 onClick { triggerPasteIntoCurrentTarget() }
+            }
+            cleanupButton = button("Clean Up", LineAwesomeIcon.BROOM_SOLID.create()) {
+                addThemeVariants(ButtonVariant.LUMO_SMALL)
+                setTooltipText("Delete .nfo/.url files, flatten single-MKV folders, remove empty folders, and group MKVs by Title [Group]")
+                onClick { openCleanupConfirmDialog() }
             }
             deleteButton = button("Delete", LineAwesomeIcon.TRASH_SOLID.create()) {
                 addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_ERROR)
@@ -641,6 +647,7 @@ class FileManagerOverview(
         renameButton.isEnabled = selectedFiles.size == 1 && !busy
         copyButton.isEnabled = selectedFiles.isNotEmpty() && !busy
         cutButton.isEnabled = selectedFiles.isNotEmpty() && !busy
+        cleanupButton.isEnabled = hasRoot && !busy
         deleteButton.isEnabled = selectedFiles.isNotEmpty() && !busy
 
         val activeClipboard = clipboard
@@ -1032,7 +1039,152 @@ class FileManagerOverview(
         dialog.open()
     }
 
-    private fun buildScanningDialog(title: String): Dialog = Dialog().apply {
+    internal fun openCleanupConfirmDialog() {
+        val targetDir = resolveTargetFolderForLocalAction() ?: return
+        val scope = viewScope
+        if (scope == null) {
+            val plan = runBlocking {
+                FolderCleanupOps.inspectCleanupPlan(roots, targetDir, dbReferenceLookup)
+            }.getOrElse {
+                topNotification(it.message ?: "Cannot inspect folder for cleanup.", 4000)
+                return
+            }
+            showCleanupConfirmDialog(plan)
+            return
+        }
+
+        val loadingDialog = buildScanningDialog(
+            title = "Scanning Folder for Cleanup...",
+            subtitle = "Scanning files, parsing titles, and checking database references...",
+        )
+        loadingDialog.open()
+        scope.launch {
+            val planResult = FolderCleanupOps.inspectCleanupPlan(roots, targetDir, dbReferenceLookup)
+            if (!loadingDialog.isOpened) return@launch
+            loadingDialog.close()
+            planResult.onFailure {
+                topNotification(it.message ?: "Cannot inspect folder for cleanup.", 4000)
+            }.onSuccess { plan ->
+                showCleanupConfirmDialog(plan)
+            }
+        }
+    }
+
+    private fun showCleanupConfirmDialog(plan: CleanupPlan) {
+        val dialog = Dialog().apply {
+            width = "min(94vw, 680px)"
+            verticalLayout {
+                isPadding = false
+                setWidthFull()
+                addClassNames(LumoUtility.Gap.SMALL)
+
+                h3("Confirm Folder Cleanup") { addClassNames(LumoUtility.Margin.NONE) }
+                span("Target: ${plan.targetDir.absolutePath}") {
+                    addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY)
+                    style.set("word-break", "break-all")
+                }
+
+                if (!plan.hasActions) {
+                    span("No cleanup actions needed in this folder.") {
+                        addClassNames(LumoUtility.FontSize.SMALL)
+                    }
+                } else {
+                    span("Planned actions: ${formatCleanupSummary(plan)}.") {
+                        style.set("word-break", "break-word")
+                    }
+                    renderScrollablePathList(this, buildCleanupPreviewLines(plan), maxHeightCss = "240px")
+                }
+
+                if (plan.warnings.isNotEmpty()) {
+                    details("Skipped / Warnings (${plan.warnings.size})") {
+                        setWidthFull()
+                        isOpened = !plan.hasActions
+                        verticalLayout(false) {
+                            setWidthFull()
+                            maxHeight = "150px"
+                            style.set("overflow-y", "auto")
+                            addClassNames(LumoUtility.Gap.XSMALL, LumoUtility.Padding.Top.XSMALL)
+                            plan.warnings.forEach { warning ->
+                                span("• $warning") {
+                                    addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY)
+                                    style.set("word-break", "break-word")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (plan.dbReferences.isNotEmpty()) {
+                    renderDbWarningBox(
+                        this,
+                        plan.dbReferences,
+                        "Moving or deleting these files will NOT update their database paths automatically.",
+                    )
+                }
+
+                horizontalLayout(false) {
+                    setWidthFull()
+                    justifyContentMode = FlexComponent.JustifyContentMode.END
+                    if (!plan.hasActions) {
+                        button("Close") {
+                            addThemeVariants(ButtonVariant.LUMO_PRIMARY)
+                            onClick { close() }
+                        }
+                    } else {
+                        button("Cancel") { onClick { close() } }
+                        button("Run Cleanup") {
+                            addThemeVariants(ButtonVariant.LUMO_PRIMARY)
+                            onClick {
+                                FileTransferJobManager.startLocalCleanup(roots, plan)
+                                    .onSuccess {
+                                        localGrid?.deselectAll()
+                                        localSelection = emptySet()
+                                        updateLocalActionStates()
+                                        close()
+                                    }
+                                    .onFailure { topNotification(it.message ?: "Could not start cleanup.", 4000) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        dialog.open()
+    }
+
+    private fun formatCleanupSummary(plan: CleanupPlan): String = buildList {
+        if (plan.junkFilesToDelete.isNotEmpty()) add("delete ${plan.junkFilesToDelete.size} junk file(s)")
+        if (plan.directoriesToCreate.isNotEmpty()) add("create ${plan.directoriesToCreate.size} folder(s)")
+        if (plan.moves.isNotEmpty()) add("move ${plan.moves.size} file(s)")
+        if (plan.emptyDirsToDelete.isNotEmpty()) add("remove ${plan.emptyDirsToDelete.size} empty folder(s)")
+    }.joinToString(", ")
+
+    private fun buildCleanupPreviewLines(plan: CleanupPlan): List<String> = buildList {
+        plan.junkFilesToDelete.forEach { file ->
+            add("[DEL FILE] ${FolderCleanupOps.relativePathLabel(plan.targetDir, file)}")
+        }
+        plan.directoriesToCreate.forEach { dir ->
+            add("[MKDIR] ${FolderCleanupOps.relativePathLabel(plan.targetDir, dir)}/")
+        }
+        plan.moves.forEach { move ->
+            val tag = when (move.kind) {
+                CleanupMoveKind.EXTRACT_SINGLE -> "[EXTRACT]"
+                CleanupMoveKind.GROUP -> "[GROUP]"
+                CleanupMoveKind.EXTRACT_AND_GROUP -> "[MOVE]"
+            }
+            val src = FolderCleanupOps.relativePathLabel(plan.targetDir, move.source)
+            val dst = FolderCleanupOps.relativePathLabel(plan.targetDir, move.destination)
+            add("$tag $src -> $dst")
+        }
+        plan.emptyDirsToDelete.forEach { dir ->
+            add("[DEL DIR] ${FolderCleanupOps.relativePathLabel(plan.targetDir, dir)}/")
+        }
+    }
+
+    private fun buildScanningDialog(
+        title: String,
+        subtitle: String = "Calculating sizes and checking database references...",
+    ): Dialog = Dialog().apply {
         isCloseOnOutsideClick = false
         width = "min(90vw, 380px)"
         verticalLayout {
@@ -1042,7 +1194,7 @@ class FileManagerOverview(
                 setWidthFull()
                 isIndeterminate = true
             }
-            span("Calculating sizes and checking database references...") {
+            span(subtitle) {
                 addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY)
             }
         }
@@ -1056,10 +1208,14 @@ class FileManagerOverview(
         return parts.joinToString(" and ").ifBlank { "${summary.items.size} item(s)" }
     }
 
-    private fun renderScrollablePathList(host: VerticalLayout, lines: List<String>) {
+    private fun renderScrollablePathList(
+        host: VerticalLayout,
+        lines: List<String>,
+        maxHeightCss: String = "180px",
+    ) {
         host.verticalLayout(false) {
             setWidthFull()
-            maxHeight = "180px"
+            maxHeight = maxHeightCss
             style.set("overflow-y", "auto")
             addClassNames(
                 LumoUtility.Padding.SMALL,
@@ -1356,7 +1512,10 @@ class FileManagerOverview(
         val metaParts = buildList {
             if (snap.phase.isNotBlank()) add(snap.phase)
             if (!snap.currentItem.isNullOrBlank()) add(snap.currentItem)
-            if (snap.totalFiles > 0) add("${snap.completedFiles}/${snap.totalFiles} file(s)")
+            if (snap.totalFiles > 0) {
+                val unit = if (snap.kind == FileTransferKind.LOCAL_CLEANUP) "action(s)" else "file(s)"
+                add("${snap.completedFiles}/${snap.totalFiles} $unit")
+            }
             if (snap.totalBytes > 0L) add("${snap.bytesDone.readableSize()} / ${snap.totalBytes.readableSize()}")
             if (running && snap.speedBytesPerSec > 0L) add("${snap.speedBytesPerSec.readableSize()}/s")
             if (!snap.errorMessage.isNullOrBlank()) add("Error: ${snap.errorMessage}")

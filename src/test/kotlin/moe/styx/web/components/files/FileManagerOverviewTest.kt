@@ -136,4 +136,63 @@ class FileManagerOverviewTest : DynaTest({
             base.deleteRecursively()
         }
     }
+
+    test("clean up button opens confirmation preview with planned actions, DB warning, and handles clean folders") {
+        val base = Files.createTempDirectory("styx-fm-cleanup-ui").toFile()
+        try {
+            val cleanDir = File(base, "AlreadyClean").apply { mkdirs() }
+            val messyDir = File(base, "Downloads").apply { mkdirs() }
+            val ep1Dir = File(messyDir, "Show.S01E01-NZB").apply { mkdirs() }
+            val ep1 = File(ep1Dir, "[SubsPlus+] Oshi no Ko - S02E01 (NF WEB 1080p AVC AAC).mkv").apply { writeText("e1") }
+            File(ep1Dir, "release.nfo").writeText("nfo")
+            val ep2Dir = File(messyDir, "Show.S01E02-NZB").apply { mkdirs() }
+            File(ep2Dir, "[SubsPlus+] Oshi no Ko - S02E02 (NF WEB 1080p AVC AAC).mkv").writeText("e2")
+
+            val roots = listOf(ManagedRoot("downloads", "Downloads", base))
+            val fakeRef = DbFileReference(
+                entryGuid = "entry-cleanup-1",
+                mediaId = "media-1",
+                entryNumber = "01",
+                filePath = ep1.absolutePath,
+            )
+            val overview = FileManagerOverview(
+                roots = roots,
+                ftpSession = FtpBrowserSession(connectionStringProvider = { "" }),
+                dbReferenceLookup = { targets ->
+                    if (targets.any { isSameCanonicalPath(it, ep1) }) listOf(fakeRef) else emptyList()
+                },
+            )
+            UI.getCurrent().add(overview)
+
+            val buttons = overview._find<Button>().associateBy { it.text }
+            check(buttons.getValue("Clean Up").isEnabled)
+
+            val localGrid = overview._find<FileTreeGrid>().first()
+
+            // Select messy folder -> preview shows planned actions and DB warning
+            localGrid.select(messyDir.toFileNode())
+            overview.openCleanupConfirmDialog()
+            val confirmDialog = awaitDialogWithText("Confirm Folder Cleanup")
+            val dialogTexts = confirmDialog._find<Component>().map { it.element.text }
+            check(dialogTexts.any { it.contains(messyDir.absolutePath) })
+            check(dialogTexts.any { it.contains("[DEL FILE]") && it.contains("release.nfo") })
+            check(dialogTexts.any { it.contains("[MKDIR]") && it.contains("Oshi no Ko [SubsPlus+]") })
+            check(dialogTexts.any { it.contains("1 database MediaEntry record(s)") })
+            check(confirmDialog._find<Button>().any { it.text == "Run Cleanup" })
+            confirmDialog.close()
+
+            // Select already-clean folder -> shows no-op message with Close button only
+            localGrid.deselectAll()
+            localGrid.select(cleanDir.toFileNode())
+            overview.openCleanupConfirmDialog()
+            val cleanDialog = awaitDialogWithText("Confirm Folder Cleanup")
+            val cleanTexts = cleanDialog._find<Component>().map { it.element.text }
+            check(cleanTexts.any { it.contains("No cleanup actions needed") })
+            check(cleanDialog._find<Button>().none { it.text == "Run Cleanup" })
+            check(cleanDialog._find<Button>().any { it.text == "Close" })
+            cleanDialog.close()
+        } finally {
+            base.deleteRecursively()
+        }
+    }
 })

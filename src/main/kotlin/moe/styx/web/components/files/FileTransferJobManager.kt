@@ -27,6 +27,7 @@ enum class FileTransferKind {
     LOCAL_COPY,
     LOCAL_MOVE,
     LOCAL_DELETE,
+    LOCAL_CLEANUP,
 }
 
 enum class FileTransferStatus {
@@ -201,6 +202,42 @@ object FileTransferJobManager {
 
         appendLog(jobId, "Deleted ${outcome.deletedEntries} item(s) (${outcome.freedBytes.readableSize()} freed)")
         targets.firstOrNull()?.parentFile?.absolutePath
+    }
+
+    fun startLocalCleanup(
+        allowedRoots: List<ManagedRoot>,
+        plan: CleanupPlan,
+    ): Result<FileTransferSnapshot> = launchTransfer(
+        kind = FileTransferKind.LOCAL_CLEANUP,
+        title = "Clean Up ${plan.targetDir.name.ifBlank { plan.targetDir.absolutePath }}",
+        destinationDir = plan.targetDir.absolutePath,
+    ) { jobId ->
+        val outcome = FolderCleanupOps.executeCleanupPlan(
+            allowedRoots = allowedRoots,
+            plan = plan,
+            onProgress = { progress ->
+                updateRunning(jobId) {
+                    it.copy(
+                        phase = "Cleaning up folder...",
+                        currentItem = progress.currentItem,
+                        completedFiles = progress.completedFiles,
+                        totalFiles = progress.totalFiles,
+                    )
+                }
+            },
+            onLog = { line -> appendLog(jobId, line) },
+        ).getOrThrow()
+
+        val summary = buildList {
+            if (outcome.deletedJunkFiles > 0) add("deleted ${outcome.deletedJunkFiles} junk file(s)")
+            if (outcome.createdDirs > 0) add("created ${outcome.createdDirs} folder(s)")
+            if (outcome.movedFiles > 0) add("moved ${outcome.movedFiles} file(s)")
+            if (outcome.deletedEmptyDirs > 0) add("removed ${outcome.deletedEmptyDirs} empty folder(s)")
+            if (outcome.skippedAtExecution > 0) add("skipped ${outcome.skippedAtExecution} item(s)")
+        }.joinToString(", ").ifBlank { "no changes made" }
+
+        appendLog(jobId, "Cleanup finished: $summary")
+        plan.targetDir.absolutePath
     }
 
     fun startFtpDownload(
