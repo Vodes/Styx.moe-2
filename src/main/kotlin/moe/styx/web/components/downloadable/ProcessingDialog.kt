@@ -4,17 +4,24 @@ import com.github.mvysny.karibudsl.v10.*
 import com.vaadin.flow.component.DetachEvent
 import com.vaadin.flow.component.checkbox.Checkbox
 import com.vaadin.flow.component.dialog.Dialog
+import com.vaadin.flow.component.textfield.IntegerField
 import com.vaadin.flow.data.value.ValueChangeMode
 import moe.styx.common.data.ProcessingOptions
 import moe.styx.web.components.LocalEditorState
 
 class ProcessingDialog(options: ProcessingOptions, val onClose: (ProcessingOptions) -> Unit) : Dialog() {
-    private val optionsState = LocalEditorState(if (options.keepAudioOfPrevious) options.copy(fillAudioOfPrevious = false) else options)
+    private val optionsState = LocalEditorState(
+        options
+            .let { if (it.keepAudioOfPrevious) it.copy(fillAudioOfPrevious = false) else it }
+            .let { if (it.autoSync) it.copy(manualAudioSync = 0, manualSubSync = 0) else it }
+    )
 
     private var reportedOptions = false
 
     private lateinit var keepAudioField: Checkbox
     private lateinit var fillAudioField: Checkbox
+    private lateinit var audioSyncField: IntegerField
+    private lateinit var subSyncField: IntegerField
 
     private fun currentOptions() = optionsState.current()
 
@@ -60,16 +67,38 @@ class ProcessingDialog(options: ProcessingOptions, val onClose: (ProcessingOptio
                 setTooltipText("Keep one Japanese audio candidate from the selected tracks")
                 addValueChangeListener { updateOptions { options -> options.copy(keepBetterAudio = it.value) } }
             }
-            integerField("Audio Sync (ms)") {
-                value = options.manualAudioSync.toInt()
+            checkBox("Auto-Sync (Known Offsets)") {
+                value = options.autoSync
+                setTooltipText("Measure audio offset and snap only to known canonical frame shifts")
+                addValueChangeListener { event ->
+                    val enabled = event.value
+                    if (enabled) {
+                        audioSyncField.value = 0
+                        subSyncField.value = 0
+                    }
+                    audioSyncField.isEnabled = !enabled
+                    subSyncField.isEnabled = !enabled
+                    updateOptions { current ->
+                        current.copy(
+                            autoSync = enabled,
+                            manualAudioSync = if (enabled) 0 else current.manualAudioSync,
+                            manualSubSync = if (enabled) 0 else current.manualSubSync,
+                        )
+                    }
+                }
+            }
+            audioSyncField = integerField("Audio Sync (ms)") {
+                value = if (options.autoSync) 0 else options.manualAudioSync.toInt()
+                isEnabled = !options.autoSync
                 isStepButtonsVisible = true
                 step = 50
                 valueChangeMode = ValueChangeMode.LAZY
                 setTooltipText("Delay applied only to donor audio")
                 addValueChangeListener { updateOptions { options -> options.copy(manualAudioSync = (it.value ?: 0).toLong()) } }
             }
-            integerField("Sub Sync (ms)") {
-                value = options.manualSubSync.toInt()
+            subSyncField = integerField("Sub Sync (ms)") {
+                value = if (options.autoSync) 0 else options.manualSubSync.toInt()
+                isEnabled = !options.autoSync
                 isStepButtonsVisible = true
                 step = 50
                 valueChangeMode = ValueChangeMode.LAZY

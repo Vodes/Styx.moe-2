@@ -21,10 +21,14 @@ class MuxOptionsForm(
     initial: MuxOptionsState = MuxOptionsState(),
     private val onChange: (MuxOptionsState) -> Unit,
 ) : KComposite() {
-    private var state: MuxOptionsState = if (initial.processing.keepAudioOfPrevious) {
-        initial.copy(processing = initial.processing.copy(fillAudioOfPrevious = false))
-    } else {
-        initial
+    private var state: MuxOptionsState = run {
+        val base = if (initial.processing.keepAudioOfPrevious) {
+            initial.processing.copy(fillAudioOfPrevious = false)
+        } else {
+            initial.processing
+        }
+        val normalized = if (base.autoSync) base.copy(manualAudioSync = 0, manualSubSync = 0) else base
+        initial.copy(processing = normalized)
     }
 
     private var hasDonor: Boolean = false
@@ -44,11 +48,38 @@ class MuxOptionsForm(
     private lateinit var fixTaggingField: Checkbox
     private lateinit var normalizeTrackNamesField: Checkbox
     private lateinit var treatEnmField: Checkbox
+    private lateinit var autoSyncField: Checkbox
     private lateinit var audioSyncField: IntegerField
     private lateinit var subSyncField: IntegerField
     private lateinit var donorSupplementalField: TextField
 
     fun current(): MuxOptionsState = state
+
+    private fun refreshSyncFieldStates() {
+        val manualEnabled = hasDonor && !state.processing.autoSync
+        audioSyncField.isEnabled = manualEnabled
+        subSyncField.isEnabled = manualEnabled
+    }
+
+    fun applyManualSync(audioMs: Int, subMs: Int) {
+        state = state.copy(
+            processing = state.processing.copy(
+                autoSync = false,
+                manualAudioSync = audioMs.toLong(),
+                manualSubSync = subMs.toLong(),
+            ),
+        )
+        suppressEvents = true
+        try {
+            autoSyncField.value = false
+            audioSyncField.value = audioMs
+            subSyncField.value = subMs
+            refreshSyncFieldStates()
+        } finally {
+            suppressEvents = false
+        }
+        onChange(state)
+    }
 
     fun setHasDonor(enabled: Boolean) {
         hasDonor = enabled
@@ -64,15 +95,16 @@ class MuxOptionsForm(
             keepSubsField,
             keepMissingSubsField,
             keepNonEnglishField,
-            audioSyncField,
-            subSyncField,
+            autoSyncField,
             donorSupplementalField,
         )
         donorControls.forEach { it.isEnabled = enabled }
+        refreshSyncFieldStates()
     }
 
     fun applyProcessingPreset(preset: ProcessingOptions, treatEnmAsEnglish: Boolean = state.treatEnmAsEnglish) {
-        val normalized = if (preset.keepAudioOfPrevious) preset.copy(fillAudioOfPrevious = false) else preset
+        val base = if (preset.keepAudioOfPrevious) preset.copy(fillAudioOfPrevious = false) else preset
+        val normalized = if (base.autoSync) base.copy(manualAudioSync = 0, manualSubSync = 0) else base
         state = state.copy(processing = normalized, treatEnmAsEnglish = treatEnmAsEnglish)
         suppressEvents = true
         try {
@@ -89,8 +121,10 @@ class MuxOptionsForm(
             fixTaggingField.value = normalized.fixTagging
             normalizeTrackNamesField.value = normalized.normalizeTrackNames
             treatEnmField.value = treatEnmAsEnglish
+            autoSyncField.value = normalized.autoSync
             audioSyncField.value = normalized.manualAudioSync.toInt()
             subSyncField.value = normalized.manualSubSync.toInt()
+            refreshSyncFieldStates()
         } finally {
             suppressEvents = false
         }
@@ -181,11 +215,37 @@ class MuxOptionsForm(
                         addValueChangeListener { updateProcessing { p -> p.copy(keepNonEnglish = it.value) } }
                     }
 
+                    autoSyncField = checkBox("Auto-Sync (Known Offsets)") {
+                        value = options.autoSync
+                        setTooltipText("Measure audio offset and snap only to known canonical frame shifts")
+                        addValueChangeListener { event ->
+                            if (suppressEvents) return@addValueChangeListener
+                            val enabled = event.value
+                            if (enabled) {
+                                suppressEvents = true
+                                try {
+                                    audioSyncField.value = 0
+                                    subSyncField.value = 0
+                                } finally {
+                                    suppressEvents = false
+                                }
+                            }
+                            updateProcessing { p ->
+                                p.copy(
+                                    autoSync = enabled,
+                                    manualAudioSync = if (enabled) 0 else p.manualAudioSync,
+                                    manualSubSync = if (enabled) 0 else p.manualSubSync,
+                                )
+                            }
+                            refreshSyncFieldStates()
+                        }
+                    }
+
                     horizontalLayout(false) {
                         setWidthFull()
                         defaultVerticalComponentAlignment = FlexComponent.Alignment.END
                         audioSyncField = integerField("Audio Sync (ms)") {
-                            value = options.manualAudioSync.toInt()
+                            value = if (options.autoSync) 0 else options.manualAudioSync.toInt()
                             isStepButtonsVisible = true
                             step = 50
                             valueChangeMode = ValueChangeMode.LAZY
@@ -193,7 +253,7 @@ class MuxOptionsForm(
                             addValueChangeListener { updateProcessing { p -> p.copy(manualAudioSync = (it.value ?: 0).toLong()) } }
                         }
                         subSyncField = integerField("Sub Sync (ms)") {
-                            value = options.manualSubSync.toInt()
+                            value = if (options.autoSync) 0 else options.manualSubSync.toInt()
                             isStepButtonsVisible = true
                             step = 50
                             valueChangeMode = ValueChangeMode.LAZY
@@ -317,6 +377,7 @@ class MuxOptionsForm(
             keepNonEnglish = false,
             manualAudioSync = 0,
             manualSubSync = 0,
+            autoSync = false,
         )
     }
 }

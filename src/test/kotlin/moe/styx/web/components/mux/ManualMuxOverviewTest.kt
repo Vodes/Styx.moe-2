@@ -21,6 +21,7 @@ import moe.styx.downloader.muxing.EpisodeKeyDto
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.ManualMuxMode
 import moe.styx.downloader.muxing.MuxPlanDto
+import moe.styx.downloader.muxing.SyncPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
 
@@ -488,6 +489,96 @@ class ManualMuxOverviewTest : DynaTest({
         // Starting a new job collapses it again
         overview.renderJobSnapshot(job1Start.copy(id = "job-2", completed = 0, currentEpisode = "01"))
         check(!previewDetails.isOpened)
+    }
+
+    test("auto-sync toggle is mutually exclusive with manual sync fields and preview panel renders sync diagnostics") {
+        val form = MuxOptionsForm(onChange = {})
+        val checkboxes = form.allComponents().filterIsInstance<Checkbox>().associateBy { it.label }
+        val integerFields = form.allComponents().filterIsInstance<IntegerField>().associateBy { it.label }
+        val autoSyncField = checkboxes.getValue("Auto-Sync (Known Offsets)")
+        val audioSyncField = integerFields.getValue("Audio Sync (ms)")
+        val subSyncField = integerFields.getValue("Sub Sync (ms)")
+
+        form.setHasDonor(false)
+        check(!autoSyncField.isEnabled && !audioSyncField.isEnabled && !subSyncField.isEnabled)
+
+        form.setHasDonor(true)
+        check(autoSyncField.isEnabled && audioSyncField.isEnabled && subSyncField.isEnabled)
+        audioSyncField.value = 150
+        subSyncField.value = -50
+        autoSyncField.value = true
+        check(form.current().processing.autoSync)
+        check(form.current().processing.manualAudioSync == 0L && form.current().processing.manualSubSync == 0L)
+        check(!audioSyncField.isEnabled && !subSyncField.isEnabled)
+
+        // Clearing donor strips autoSync from effectiveProcessing() even if it was previously toggled on.
+        form.setHasDonor(false)
+        check(!form.effectiveProcessing().autoSync)
+        form.setHasDonor(true)
+
+        form.applyManualSync(-1001, -1001)
+        check(!form.current().processing.autoSync)
+        check(form.current().processing.manualAudioSync == -1001L && form.current().processing.manualSubSync == -1001L)
+        check(audioSyncField.isEnabled && subSyncField.isEnabled)
+
+        var previewTriggeredFor: MuxPlanDto? = null
+        val panel = MuxPreviewPanel(onPreviewPlan = { previewTriggeredFor = it })
+        val syncedPlan = samplePlan(
+            episode = "01",
+            target = "/media/Show/ep01.mkv",
+            output = "/media/Show/premux/Show - 01.mkv",
+        ).copy(
+            sync = SyncPlanDto(
+                mode = "auto",
+                status = "matched",
+                syncedSource = "donor",
+                referenceAudioIndex = 1,
+                referenceAudioLanguage = "ja",
+                syncedAudioIndex = 3,
+                syncedAudioLanguage = "ja",
+                measuredMs = -5064.0,
+                measuredFrames = -121.42,
+                standardScore = 17.59,
+                nearestKnownFrames = -122,
+                nearestKnownLabel = "Crunchyroll Amazon intro",
+                deviationFrames = 0.58,
+                appliedFrames = -122,
+                appliedAudioMs = -5088,
+                appliedSubMs = -5088,
+            ),
+        )
+        panel.showResult(ManualMuxDryRunResult.SingleSuccess(syncedPlan))
+        val previewBtn = panel.allComponents().filterIsInstance<Button>().single { it.text == "Preview Output" }
+        previewBtn.click()
+        check(previewTriggeredFor == syncedPlan)
+        check(panel.allComponents().any { it.element.text.contains("Crunchyroll Amazon intro") })
+
+        // Preview Output is also available for single-file plans without a donor.
+        val singleFilePlan = samplePlan("01", "/media/Show/ep01.mkv", "/media/Show/premux/Show - 01.mkv").copy(donor = null)
+        panel.showResult(ManualMuxDryRunResult.SingleSuccess(singleFilePlan))
+        check(panel.allComponents().filterIsInstance<Button>().any { it.text == "Preview Output" })
+
+        val rejectedPreflight = BatchPreflightDto(
+            syncFailures = listOf("/media/Show/ep02.mkv"),
+            plans = listOf(
+                samplePlan("02", "/media/Show/ep02.mkv", "/media/Show/premux/Show - 02.mkv").copy(
+                    sync = SyncPlanDto(
+                        mode = "auto",
+                        status = "rejected",
+                        syncedSource = "donor",
+                        measuredMs = 2784.0,
+                        measuredFrames = 66.75,
+                        standardScore = 24.0,
+                        nearestKnownFrames = 72,
+                        nearestKnownLabel = "3-second intro / lead-in",
+                        deviationFrames = 5.25,
+                        reason = "deviation 5.25 frames exceeds tolerance 1.00",
+                    ),
+                ),
+            ),
+        )
+        panel.showResult(ManualMuxDryRunResult.ValidationFailure("BatchValidationError", "auto-sync rejected", rejectedPreflight))
+        check(panel.allComponents().filterIsInstance<Details>().any { it.summaryText == "Auto-Sync Failures (1)" })
     }
 })
 

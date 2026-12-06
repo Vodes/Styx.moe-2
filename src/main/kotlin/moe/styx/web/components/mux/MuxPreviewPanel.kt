@@ -12,11 +12,13 @@ import com.vaadin.flow.theme.lumo.LumoUtility
 import moe.styx.downloader.muxing.BatchPreflightDto
 import moe.styx.downloader.muxing.ManualMuxDryRunResult
 import moe.styx.downloader.muxing.MuxPlanDto
+import moe.styx.downloader.muxing.SyncPlanDto
 import moe.styx.downloader.muxing.TrackPlanDto
 import java.io.File
 
 class MuxPreviewPanel(
     private val onInspectFile: ((String) -> Unit)? = null,
+    private val onPreviewPlan: ((MuxPlanDto) -> Unit)? = null,
 ) : KComposite() {
     private lateinit var contentLayout: VerticalLayout
 
@@ -84,11 +86,19 @@ class MuxPreviewPanel(
     }
 
     private fun renderSinglePreview(plan: MuxPlanDto, logs: List<String>) {
+        val syncRejected = plan.sync?.status == "rejected"
         contentLayout.horizontalLayout(false) {
             style.set("flex-wrap", "wrap")
-            add(statusBadge("Dry Run OK", BadgeVariant.SUCCESS))
+            if (syncRejected) {
+                add(statusBadge("Auto-Sync Rejected", BadgeVariant.ERROR))
+            } else {
+                add(statusBadge("Dry Run OK", BadgeVariant.SUCCESS))
+            }
             add(statusBadge(if (plan.mode == "in_place") "In-Place Edit" else "Remux", BadgeVariant.CONTRAST))
             if (plan.willOverwrite) add(statusBadge("Will Overwrite", BadgeVariant.ERROR))
+            if (plan.sync?.status == "matched") {
+                add(statusBadge("Sync: ${formatSyncSummary(plan.sync)}", BadgeVariant.SUCCESS))
+            }
             if (plan.warnings.isNotEmpty()) add(statusBadge("${plan.warnings.size} warning(s)", BadgeVariant.CONTRAST))
         }
         val detailHost = VerticalLayout().apply {
@@ -141,6 +151,12 @@ class MuxPreviewPanel(
             "Output Collisions",
             preflight.outputCollisions,
             hint = "Enable Overwrite, adjust Output Dir / Name template, or use In-Place for metadata-only edits.",
+            isError = true,
+        )
+        issueBlock(
+            "Auto-Sync Failures",
+            preflight.syncFailures,
+            hint = "Measured offset did not safely match a known canonical shift. Use Preview Output to verify and apply a manual offset.",
             isError = true,
         )
         issueBlock(
@@ -200,6 +216,8 @@ class MuxPreviewPanel(
                 val restylePart = if (r > 0) " · ${r}R" else ""
                 "${v}V/${a}A/${s}S$restylePart"
             }.setHeader("Tracks").setAutoWidth(true).setFlexGrow(0)
+            addColumn { plan -> formatSyncSummary(plan.sync) }
+                .setHeader("Sync").setAutoWidth(true).setFlexGrow(0)
             addColumn { if (it.warnings.isEmpty()) "-" else "${it.warnings.size}" }
                 .setHeader("Warn").setAutoWidth(true).setFlexGrow(0)
 
@@ -244,6 +262,12 @@ class MuxPreviewPanel(
                         }
                     }
                 }
+                if (onPreviewPlan != null) {
+                    button("Preview Output") {
+                        addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_PRIMARY)
+                        onClick { onPreviewPlan.invoke(plan) }
+                    }
+                }
             }
             span("Target: ${plan.target}") { addClassNames(LumoUtility.FontSize.SMALL) }
             if (plan.donor != null) {
@@ -261,6 +285,10 @@ class MuxPreviewPanel(
             }
             if (attachmentSummary.isNotBlank()) {
                 span("Attachments: $attachmentSummary") { addClassNames(LumoUtility.FontSize.SMALL, LumoUtility.TextColor.SECONDARY) }
+            }
+
+            plan.sync?.let { sync ->
+                renderSyncDiagnostics(this, sync)
             }
 
             if (plan.warnings.isNotEmpty()) {
@@ -345,6 +373,86 @@ class MuxPreviewPanel(
         addFlag("F", track.originalForced, track.finalForced)
         addFlag("HI", track.originalHearingImpaired, track.finalHearingImpaired)
         return parts.joinToString(", ").ifBlank { "-" }
+    }
+
+    private fun formatSyncSummary(sync: SyncPlanDto?): String {
+        if (sync == null) return "-"
+        return when (sync.status) {
+            "matched" -> {
+                val frames = sync.appliedFrames ?: 0
+                if (frames == 0) {
+                    "In Sync (0f)"
+                } else {
+                    val ms = if (sync.appliedAudioMs != 0) sync.appliedAudioMs else sync.appliedSubMs
+                    "${"%+d".format(frames)}f (${"%+d".format(ms)}ms)"
+                }
+            }
+
+            "rejected" -> {
+                val measured = sync.measuredFrames?.let { " (${"%+.2f".format(it)}f)" }.orEmpty()
+                "Rejected$measured"
+            }
+
+            "skipped" -> "Skipped"
+
+            else -> "A:${"%+d".format(sync.appliedAudioMs)}ms / S:${"%+d".format(sync.appliedSubMs)}ms"
+        }
+    }
+
+    private fun renderSyncDiagnostics(host: VerticalLayout, sync: SyncPlanDto) {
+        val borderClass = when (sync.status) {
+            "rejected" -> LumoUtility.BorderColor.ERROR
+            "matched" -> LumoUtility.BorderColor.SUCCESS
+            else -> LumoUtility.BorderColor.CONTRAST_20
+        }
+        val badgeVariant = when (sync.status) {
+            "rejected" -> BadgeVariant.ERROR
+            "matched" -> BadgeVariant.SUCCESS
+            else -> BadgeVariant.CONTRAST
+        }
+        host.verticalLayout(false) {
+            setWidthFull()
+            addClassNames(LumoUtility.Padding.SMALL, LumoUtility.Border.ALL, borderClass, LumoUtility.BorderRadius.SMALL)
+            horizontalLayout(false) {
+                defaultVerticalComponentAlignment = FlexComponent.Alignment.CENTER
+                style.set("flex-wrap", "wrap")
+                add(statusBadge("Sync: ${sync.mode} (${sync.status})", badgeVariant))
+                span("Target: ${sync.syncedSource} · ${formatSyncSummary(sync)}") {
+                    addClassNames(LumoUtility.FontSize.SMALL)
+                }
+            }
+            if (sync.referenceAudioIndex != null && sync.syncedAudioIndex != null) {
+                val refSource = if (sync.syncedSource == "target") "donor" else "target"
+                span(
+                    "Compared: $refSource audio #${sync.referenceAudioIndex} (${sync.referenceAudioLanguage ?: "und"})" +
+                        " <-> ${sync.syncedSource} audio #${sync.syncedAudioIndex} (${sync.syncedAudioLanguage ?: "und"})"
+                ) {
+                    addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY)
+                }
+            }
+            if (sync.measuredMs != null || sync.standardScore != null || sync.nearestKnownFrames != null) {
+                val details = buildList {
+                    sync.measuredMs?.let { ms ->
+                        val framesPart = sync.measuredFrames?.let { " (${"%+.2f".format(it)}f)" }.orEmpty()
+                        add("Measured: ${"%+.1f".format(ms)} ms$framesPart")
+                    }
+                    sync.standardScore?.let { add("Score: ${"%.2f".format(it)}") }
+                    sync.nearestKnownFrames?.let { f ->
+                        val label = sync.nearestKnownLabel?.let { " ($it)" }.orEmpty()
+                        add("Nearest: ${"%+d".format(f)}f$label")
+                    }
+                    sync.deviationFrames?.let { add("Deviation: ${"%.2f".format(it)}f") }
+                }
+                span(details.joinToString(" · ")) {
+                    addClassNames(LumoUtility.FontSize.XSMALL, LumoUtility.TextColor.SECONDARY)
+                }
+            }
+            if (!sync.reason.isNullOrBlank()) {
+                span("Reason: ${sync.reason}") {
+                    addClassNames(LumoUtility.FontSize.SMALL)
+                }
+            }
+        }
     }
 
     private fun renderLogsIfPresent(logs: List<String>) {

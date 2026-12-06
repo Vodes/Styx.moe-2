@@ -480,7 +480,10 @@ class ManualMuxOverview(
                         addClassNames(LumoUtility.Margin.NONE)
                     }
                     isOpened = true
-                    previewPanel = MuxPreviewPanel(onInspectFile = ::openInspectDialog)
+                    previewPanel = MuxPreviewPanel(
+                        onInspectFile = ::openInspectDialog,
+                        onPreviewPlan = ::openMuxPreviewDialog,
+                    )
                     add(previewPanel)
                 }
             }
@@ -668,6 +671,7 @@ class ManualMuxOverview(
                 keepNonEnglish = false,
                 manualAudioSync = 0,
                 manualSubSync = 0,
+                autoSync = false,
                 removeUnnecessary = true,
                 restyleSubs = true,
                 fixTagging = true,
@@ -695,6 +699,7 @@ class ManualMuxOverview(
                 keepNonEnglish = false,
                 manualAudioSync = 0,
                 manualSubSync = 0,
+                autoSync = false,
                 removeUnnecessary = false,
                 restyleSubs = false,
                 fixTagging = true,
@@ -799,12 +804,15 @@ class ManualMuxOverview(
             try {
                 val result = dryRunManualMux(request)
                 lastDryRunResult = result
-                previewFresh = result is ManualMuxDryRunResult.SingleSuccess || result is ManualMuxDryRunResult.BatchSuccess
-                previewStatusBadge.text = when (result) {
-                    is ManualMuxDryRunResult.SingleSuccess -> "Preview up to date (1 file)"
-                    is ManualMuxDryRunResult.BatchSuccess -> "Preview up to date (${result.preflight.matches.size} match(es))"
-                    is ManualMuxDryRunResult.ValidationFailure -> "Preview found issues (${result.code})"
-                    is ManualMuxDryRunResult.Failure -> "Preview failed"
+                val singleSyncRejected = result is ManualMuxDryRunResult.SingleSuccess && result.plan.sync?.status == "rejected"
+                previewFresh = (result is ManualMuxDryRunResult.SingleSuccess && !singleSyncRejected) ||
+                    result is ManualMuxDryRunResult.BatchSuccess
+                previewStatusBadge.text = when {
+                    singleSyncRejected -> "Auto-sync rejected — review or switch to manual sync"
+                    result is ManualMuxDryRunResult.SingleSuccess -> "Preview up to date (1 file)"
+                    result is ManualMuxDryRunResult.BatchSuccess -> "Preview up to date (${result.preflight.matches.size} match(es))"
+                    result is ManualMuxDryRunResult.ValidationFailure -> "Preview found issues (${result.code})"
+                    else -> "Preview failed"
                 }
                 previewPanel.showResult(result)
             } catch (_: CancellationException) {
@@ -1006,5 +1014,24 @@ class ManualMuxOverview(
             }
         }
         dialog.addDetachListener { inspectJob.cancel() }
+    }
+
+    private fun openMuxPreviewDialog(plan: moe.styx.downloader.muxing.MuxPlanDto) {
+        val state = optionsForm.current()
+        MuxPreviewDialog(
+            plan = plan,
+            processing = state.processing,
+            treatEnmAsEnglish = state.treatEnmAsEnglish,
+            supplementalInfo = state.supplementalInfo.trim().ifBlank { null },
+            donorSupplementalInfo = state.donorSupplementalInfo.trim().ifBlank { null },
+            onApplyManualSync = if (!plan.donor.isNullOrBlank()) {
+                { audioMs, subMs ->
+                    optionsForm.applyManualSync(audioMs, subMs)
+                    topNotification("Applied manual sync (audio=${"%+d".format(audioMs)}ms, sub=${"%+d".format(subMs)}ms).")
+                }
+            } else {
+                null
+            },
+        ).open()
     }
 }
