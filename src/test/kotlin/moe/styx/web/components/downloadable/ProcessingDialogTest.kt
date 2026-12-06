@@ -28,7 +28,9 @@ class ProcessingDialogTest : DynaTest({
         fill.value = true
         checkboxes.getValue("Normalize track names").value = true
         checkboxes.getValue("Apply TPP to subs").value = true
-        components.filterIsInstance<TextField>().single { it.label == "Restyle languages" }.value = "en,fr"
+        val textFields = components.filterIsInstance<TextField>().associateBy { it.label }
+        textFields.getValue("Restyle languages").value = "en,fr"
+        textFields.getValue("Prefer previous sub languages").value = "de"
         dialog.close()
         MockVaadin.clientRoundtrip()
         val result = requireNotNull(saved)
@@ -37,6 +39,7 @@ class ProcessingDialogTest : DynaTest({
         check(result.normalizeTrackNames)
         check(result.tppSubs)
         check(result.restyleLanguages == "en,fr")
+        check(result.preferPreviousSubLanguages == "de")
     }
 
     test("legacy fields survive editing without unsupported controls") {

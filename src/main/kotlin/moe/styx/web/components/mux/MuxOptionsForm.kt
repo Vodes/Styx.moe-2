@@ -43,6 +43,7 @@ class MuxOptionsForm(
     private lateinit var keepSubsField: Checkbox
     private lateinit var keepMissingSubsField: Checkbox
     private lateinit var keepNonEnglishField: Checkbox
+    private lateinit var preferDonorSubsField: TextField
     private lateinit var removeUnnecessaryField: Checkbox
     private lateinit var restyleSubsField: Checkbox
     private lateinit var fixTaggingField: Checkbox
@@ -95,6 +96,7 @@ class MuxOptionsForm(
             keepSubsField,
             keepMissingSubsField,
             keepNonEnglishField,
+            preferDonorSubsField,
             autoSyncField,
             donorSupplementalField,
         )
@@ -116,6 +118,7 @@ class MuxOptionsForm(
             keepSubsField.value = normalized.keepSubsOfPrevious
             keepMissingSubsField.value = normalized.keepSubsMissingLanguages
             keepNonEnglishField.value = normalized.keepNonEnglish
+            preferDonorSubsField.value = normalized.preferPreviousSubLanguages
             removeUnnecessaryField.value = normalized.removeUnnecessary
             restyleSubsField.value = normalized.restyleSubs
             fixTaggingField.value = normalized.fixTagging
@@ -213,6 +216,13 @@ class MuxOptionsForm(
                     keepNonEnglishField = checkBox("Keep non-english subs") {
                         value = options.keepNonEnglish
                         addValueChangeListener { updateProcessing { p -> p.copy(keepNonEnglish = it.value) } }
+                    }
+                    preferDonorSubsField = textField("Prefer donor sub languages") {
+                        value = options.preferPreviousSubLanguages
+                        placeholder = "e.g. de"
+                        valueChangeMode = ValueChangeMode.LAZY
+                        setTooltipText("Comma-separated subtitle languages where donor full subtitles replace target ones if present")
+                        addValueChangeListener { updateProcessing { p -> p.copy(preferPreviousSubLanguages = it.value) } }
                     }
 
                     autoSyncField = checkBox("Auto-Sync (Known Offsets)") {
@@ -375,6 +385,7 @@ class MuxOptionsForm(
             keepSubsOfPrevious = false,
             keepSubsMissingLanguages = false,
             keepNonEnglish = false,
+            preferPreviousSubLanguages = "",
             manualAudioSync = 0,
             manualSubSync = 0,
             autoSync = false,

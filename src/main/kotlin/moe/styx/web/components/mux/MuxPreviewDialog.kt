@@ -286,6 +286,7 @@ class MuxPreviewDialog(
                 keepSubsOfPrevious = false,
                 keepSubsMissingLanguages = false,
                 keepNonEnglish = false,
+                preferPreviousSubLanguages = "",
                 manualAudioSync = 0,
                 manualSubSync = 0,
                 autoSync = false,

@@ -116,6 +116,7 @@ class ManualMuxOverviewTest : DynaTest({
         )
         val audioSyncField = integerFields.getValue("Audio Sync (ms)")
         val subSyncField = integerFields.getValue("Sub Sync (ms)")
+        val preferDonorSubsField = textFields.getValue("Prefer donor sub languages")
         val donorSupplementalField = textFields.getValue("Donor supplemental info")
         val chooseBetterAudio = checkboxes.getValue("Choose better Audio")
         val discardTargetSubs = checkboxes.getValue("Discard target subs")
@@ -124,6 +125,7 @@ class ManualMuxOverviewTest : DynaTest({
         check(donorCheckboxLabels.all { !checkboxes.getValue(it).isEnabled })
         check(!audioSyncField.isEnabled)
         check(!subSyncField.isEnabled)
+        check(!preferDonorSubsField.isEnabled)
         check(!donorSupplementalField.isEnabled)
         check(chooseBetterAudio.isEnabled)
         check(discardTargetSubs.isEnabled)
@@ -131,7 +133,7 @@ class ManualMuxOverviewTest : DynaTest({
         // Enable donor and verify mutual exclusion of audio policies
         form.setHasDonor(true)
         check(donorCheckboxLabels.all { checkboxes.getValue(it).isEnabled })
-        check(audioSyncField.isEnabled && subSyncField.isEnabled && donorSupplementalField.isEnabled)
+        check(audioSyncField.isEnabled && subSyncField.isEnabled && preferDonorSubsField.isEnabled && donorSupplementalField.isEnabled)
 
         val keepAllAudio = checkboxes.getValue("Keep all donor audio")
         val fillMissingAudio = checkboxes.getValue("Fill missing audio languages")
@@ -147,6 +149,7 @@ class ManualMuxOverviewTest : DynaTest({
         checkboxes.getValue("Keep all donor subs").value = true
         checkboxes.getValue("Keep missing-language subs").value = true
         checkboxes.getValue("Keep non-english subs").value = true
+        preferDonorSubsField.value = "de"
         audioSyncField.value = 150
         subSyncField.value = -50
         chooseBetterAudio.value = true
@@ -156,13 +159,14 @@ class ManualMuxOverviewTest : DynaTest({
         check(withDonor.keepVideoOfPrevious)
         check(withDonor.keepAudioOfPrevious && !withDonor.fillAudioOfPrevious)
         check(withDonor.keepSubsOfPrevious && withDonor.keepSubsMissingLanguages && withDonor.keepNonEnglish)
+        check(withDonor.preferPreviousSubLanguages == "de")
         check(withDonor.manualAudioSync == 150L && withDonor.manualSubSync == -50L)
         check(withDonor.keepBetterAudio && withDonor.removeNewSubs)
 
         // Removing donor disables donor-only controls and strips donor-only flags from effectiveProcessing()
         form.setHasDonor(false)
         check(donorCheckboxLabels.all { !checkboxes.getValue(it).isEnabled })
-        check(!audioSyncField.isEnabled && !subSyncField.isEnabled && !donorSupplementalField.isEnabled)
+        check(!audioSyncField.isEnabled && !subSyncField.isEnabled && !preferDonorSubsField.isEnabled && !donorSupplementalField.isEnabled)
         check(chooseBetterAudio.isEnabled && discardTargetSubs.isEnabled)
 
         val withoutDonor = form.effectiveProcessing()
@@ -172,6 +176,7 @@ class ManualMuxOverviewTest : DynaTest({
         check(!withoutDonor.keepSubsOfPrevious)
         check(!withoutDonor.keepSubsMissingLanguages)
         check(!withoutDonor.keepNonEnglish)
+        check(withoutDonor.preferPreviousSubLanguages == "")
         check(withoutDonor.manualAudioSync == 0L)
         check(withoutDonor.manualSubSync == 0L)
         check(withoutDonor.keepBetterAudio)

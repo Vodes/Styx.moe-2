@@ -121,6 +121,13 @@ class ProcessingDialog(options: ProcessingOptions, val onClose: (ProcessingOptio
                 value = options.keepNonEnglish
                 addValueChangeListener { updateOptions { options -> options.copy(keepNonEnglish = it.value) } }
             }
+            textField("Prefer previous sub languages") {
+                value = options.preferPreviousSubLanguages
+                placeholder = "e.g. de"
+                valueChangeMode = ValueChangeMode.LAZY
+                setTooltipText("Comma-separated subtitle languages where previous source full subtitles replace new ones if present")
+                addValueChangeListener { updateOptions { options -> options.copy(preferPreviousSubLanguages = it.value) } }
+            }
             checkBox("Restyle subs") {
                 value = options.restyleSubs
                 addValueChangeListener { updateOptions { options -> options.copy(restyleSubs = it.value) } }
